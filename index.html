@@ -397,7 +397,30 @@ table.t.grouped td:nth-child(3),table.t.grouped th:nth-child(3){min-width:200px}
 'use strict';
 /* CM97/98 Scout & Squad Picker - core readers and scoring. Read-only. */
 
-const ATTRS=['Adaptability','Aggression','Big-Occasion','Character','Consistency','Creativity','Determination','Dirtyness','Dribbling','Flair','Heading','Influence','Inj Prone','Marking','Off the ball','Pace','Passing','Positioning','Set Pieces','Shooting','Stamina','Strength','Tackling','Technique'];
+const ATTRS=['Adaptability','Aggression','Big-Occasion','Character','Consistency','Creativity','Determination','Dirtyness','Dribbling','Flair','Heading','Inj Prone','Leadership','Morale','Off the ball','Pace','Passing','Positioning','Set Pieces','Shooting','Stamina','Strength','Tackling','Technique'];
+/* The 24 attribute bytes at block+234, in the order the game stores them. Read from the game's player screen code (v2) and
+   checked against PLAYERS.DB1 and a game screenshot. Slot 3 is Morale (not in the database). Slot 4 is hidden and does not
+   depend on position, so it is taken to be Consistency (probable); Marking is not stored in the save. Slot 1 matches the
+   database's Big-Occasion only about half the time (probable). */
+const ATTR_SLOTS=['Aggression','Big-Occasion','Character','Morale','Consistency','Creativity','Determination','Dirtyness','Dribbling','Flair','Heading','Leadership','Inj Prone','Adaptability','Off the ball','Pace','Passing','Positioning','Set Pieces','Shooting','Stamina','Strength','Tackling','Technique'];
+/* Attributes the game does not show on its player screen. */
+const ATTR_HIDDEN=new Set(['Big-Occasion','Character','Consistency','Dirtyness']);
+/* ---- Age caps (from the game code: v2 player screen, and the routines that use the same figures) ----
+   The saved value is a ceiling. The game uses min(saved, cap), where the cap comes from a table indexed by
+   age + (block byte 358 mod 5) - 2:
+     Adaptability, Leadership: T1.   Stamina, Strength: T2.   Pace: no cap under 25, T2 from 25.
+   Both tables are identical in the v2, Brave New World, 2.81 and 2.93 programs; the code that uses them was traced in v2. */
+const CAP_T1=[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,3,6,9,12,15,18,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20];
+const CAP_T2=[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,4,8,12,16,20,20,20,20,20,20,20,20,20,18,16,14,13,12,11,9,6,3,2,1,1,1,1,1,1,1,1,1,1,1];
+const capIdx=pl=>{const i=pl.age+(pl.seed%5)-2;return i<0?0:i>49?49:i;};
+function effAttrs(pl){
+  const a=Object.assign({},pl.raw);if(pl.age==null)return a;
+  const i=capIdx(pl),t1=CAP_T1[i],t2=CAP_T2[i];
+  a['Adaptability']=Math.min(a['Adaptability'],t1);a['Leadership']=Math.min(a['Leadership'],t1);
+  a['Stamina']=Math.min(a['Stamina'],t2);a['Strength']=Math.min(a['Strength'],t2);
+  if(pl.age>=25)a['Pace']=Math.min(a['Pace'],t2);
+  return a;
+}
 const POS=['GK','Sweeper','Defence','Anchor','Midfield','Support','Attack','Right','Left','Central'];
 const POS_SHORT=['GK','Sw','Def','Anc','Mid','Sup','Att','R','L','C'];
 const BANDS=['Sweeper','Defence','Anchor','Midfield','Support','Attack']; // pitch rows 1..6
@@ -485,8 +508,10 @@ function parsePlayersSave(d){
     if(b+BLK>d.length)throw early(i);
     const pl={idx:i,first,last,name:(first?first+' ':'')+last};
     pl.off=b;pl.natId=u16(d,b+8);pl.clubId=u16(d,b+15);
-    // Loan: the borrowing club's team index sits at block+191 (0 when not on loan). A loanee plays for the borrower, so he moves to it; his own club is kept in loanFrom.
-    {const lt=old?0:u16(d,b+191);pl.loanFrom=(lt&&lt!==pl.clubId)?pl.clubId:-1;if(lt&&lt!==pl.clubId)pl.clubId=lt;}
+    // Loan: block+194 = 1 while a loan is running (the game tests this byte before it shows the loan club). block+191 = the borrowing
+    // club's team index, but it keeps the last loan club after the loan ends, so it is only used when 194 is set.
+    // A loanee plays for the borrower, so he moves to it; his own club is kept in loanFrom.
+    {const lt=(old||d[b+194]!==1)?0:u16(d,b+191);pl.loanFrom=(lt&&lt!==pl.clubId)?pl.clubId:-1;if(lt&&lt!==pl.clubId)pl.clubId=lt;}
     pl.dobD=d[b+20];pl.dobM=d[b+21];pl.dobY=1900+d[b+22];
     const b0=d[b+23],b1=d[b+24],b2=d[b+25];
     pl.pos=[b0&3,(b0>>2)&3,(b0>>4)&3,(b0>>6)&3,b1&3,(b1>>2)&3,(b1>>4)&3,(b1>>6)&3,b2&3,(b2>>2)&3];
@@ -498,7 +523,7 @@ function parsePlayersSave(d){
     pl.endD=d[c+79];pl.endM=d[c+80];pl.endY=1900+d[c+81];
     const e=old?b-20:b;   // 2.81: everything from the availability byte on sits 20 bytes earlier
     pl.inj=d[e+203];pl.banN=d[e+210];pl.banD=d[e+211];pl.banM=d[e+212];pl.banY=1900+d[e+213];pl.cb=d.slice(e+141,e+141+32);pl.cond=Math.floor(d[e+197]*u16(d,e+198)/10000);pl.banEN=d[e+219];pl.banED=d[e+220];pl.banEM=d[e+221];pl.banEY=1900+d[e+222];pl.sus=false;pl.susE=false;pl.intl=0;pl.avail=d[e+138];pl.availRaw=pl.avail;if(pl.avail===0&&d[e+143]&&d[e+146]&&d[e+148])pl.avail=6;pl.wanted=d[e+139];
-    pl.attr={};for(let a=0;a<24;a++)pl.attr[ATTRS[a]]=d[e+234+a];
+    pl.raw={};for(let a=0;a<24;a++)pl.raw[ATTR_SLOTS[a]]=d[e+234+a];pl.seed=d[e+358];pl.attr=Object.assign({},pl.raw);
     out.push(pl);
     p=b+BLK;
   }
@@ -626,9 +651,10 @@ function buildWorld(files,slot,gameDate){
    player list as the player he replaces, and the save's list keeps the order of PLAYERS.DB1. So a player who is not in
    PLAYERS.DB1 sits between two players who are, and the database records in that gap that are missing from the save include
    the player he replaced. Tested against two real saves either side of a season end (every regen found, no false ones). */
-/* Which PLAYERS.DB1 field holds each save attribute. Measured on real saves: four of the database's attribute fields are one step out of line with the save
-   (e.g. the save's Adaptability is the database's "Aggression"), and two attributes are not comparable: Character and Consistency are re-rolled for a regen. */
-const DB_ATTR={'Adaptability':'Aggression','Aggression':'Big-Occasion','Big-Occasion':'Character','Marking':'Adaptability','Character':null,'Consistency':null};
+/* Which PLAYERS.DB1 field holds each save attribute. The save's names follow the game's own order, so the fields line up by name (Leadership is the database's "Influence").
+   Morale is not in the database and the game re-rolls Consistency, so those two are not compared. Regens are compared on the
+   saved values, not the age-capped ones. */
+const DB_ATTR={'Leadership':'Influence','Morale':null,'Consistency':null};
 const dbField=a=>a in DB_ATTR?DB_ATTR[a]:a;
 const DB_POS=['Goalkeeper','Sweeper','Defence','Anchor','Midfield','Support','Attack','Right Sided','Left Sided','Central'];
 const dbAbil=v=>v>200?v-128:(v>0?v:0);   // the starting database stores Ability/Potential above 121 as value+128
@@ -659,7 +685,7 @@ function computeRegens(players,db,natName){
   const ATT=ATTRS;
   const posOfSave=p=>p.pos.join('');const posOfDb=r=>DB_POS.map(k=>r[k]).join('');
   const score=(p,r)=>{let agree=0,known=0,close=0;
-    for(const a of ATT){const f=dbField(a);if(!f)continue;const v=r[f];if(v>0){known++;const d=Math.abs(v-p.attr[a]);if(d===0){agree++;close+=1;}else if(d===1)close+=.5;}}
+    for(const a of ATT){const f=dbField(a);if(!f)continue;const v=r[f];if(v>0){known++;const d=Math.abs(v-p.raw[a]);if(d===0){agree++;close+=1;}else if(d===1)close+=.5;}}
     const pa=r.Potential>0&&dbAbil(r.Potential)===p.pa;return {agree,known,close,pa,s:close+(pa?0.5:0)};};
   let lastA=-1,S=[];
   const flush=nextAnchor=>{
@@ -825,10 +851,11 @@ function makeAvailEngine(files,players,teams,warn){
 
 const SHORT_DAYS=183,SHORT_FACTOR=0.655;
 function computeAges(world,date){
+  ENG_MEMO=new Map();   // ratings use the age-capped attributes, so they change with the game date
   const [gd,gm,gy]=date;
   for(const pl of world.players){
     let a=gy-pl.dobY;if(gm<pl.dobM||(gm===pl.dobM&&gd<pl.dobD))a--;
-    pl.age=a;
+    pl.age=a;pl.attr=effAttrs(pl);
     /* Suspended: a ban record (matches left, start date) in the domestic category. The game shows Sus when matches are left and the start date has been reached. */
     pl.sus=pl.banN>0&&(pl.banD===0||Date.UTC(pl.banY,pl.banM-1,pl.banD)<=Date.UTC(gy,gm-1,gd));
     pl.susE=pl.banEN>0&&(pl.banED===0||Date.UTC(pl.banEY,pl.banEM-1,pl.banED)<=Date.UTC(gy,gm-1,gd));
@@ -1062,12 +1089,11 @@ function ratingBest(pl){
   if(!ENG_CTX)return {v:null,row:0,col:0};
   let r=ENG_MEMO.get(pl.idx);if(!r){r=bestSquare(pl);ENG_MEMO.set(pl.idx,r);}return r;
 }
-/* Potential Rating: the same engine Rating with PA in place of CA. The game never changes a player's playing attributes
-   (they are only written when he is created), so CA is the only thing that can move. It is a ceiling, not a forecast.
+/* Potential Rating: the same engine Rating with PA in place of CA. The saved attributes never change, but the game caps Adaptability, Leadership, Pace, Stamina and Strength by age (see effAttrs). Potential uses the saved values (the player at peak age) with CA raised to PA. It is a ceiling, not a forecast.
    From POT_AGE on, CA no longer rises on average (measured in saves), so the figure is shown dimmed. */
 const POT_AGE=26;
 let POT_MEMO=new Map();const POT_Q=new WeakMap();
-function potPlayer(p){let q=POT_Q.get(p);if(!q){q=Object.create(p);q.ca=Math.max(p.ca,p.pa);POT_Q.set(p,q);}return q;}
+function potPlayer(p){let q=POT_Q.get(p);if(!q){q=Object.create(p);q.ca=Math.max(p.ca,p.pa);q.attr=p.raw;POT_Q.set(p,q);}return q;}
 function potentialBest(pl){
   if(!ENG_CTX)return {v:null,row:0,col:0};
   let r=POT_MEMO.get(pl.idx);if(!r){r=bestSquare(potPlayer(pl));POT_MEMO.set(pl.idx,r);}return r;
@@ -1075,13 +1101,10 @@ function potentialBest(pl){
 const potPast=p=>p.age>=POT_AGE;
 
 /* ---- captain and set pieces (from John North's captaincy and set-piece findings; see notes in the tool) ---- */
-const CAP_AGE={16:[1,9],17:[1,12],18:[3,15],19:[6,18],20:[9,20],21:[12,20],22:[15,20],23:[18,20]};
-// Individual leadership ~ (20 x Influence + match seasoning) / 25, capped by maturity. Seasoning is hidden and not read from the save, so 0 is assumed.
+// Individual leadership ~ (20 x Leadership + match seasoning) / 25. Leadership is the game's age-capped figure (the saved value capped by table T1). Seasoning is hidden and not read from the save, so 0 is assumed.
 function leadership(pl){
-  const raw=20*pl.attr['Influence']/25;
-  const r=CAP_AGE[Math.min(24,Math.max(16,pl.age))];
-  const cap=r?(r[0]+r[1])/2:20;
-  return {v:Math.min(raw,cap),raw,cap,capped:raw>cap};
+  const raw=20*pl.raw['Leadership']/25,v=20*pl.attr['Leadership']/25;
+  return {v,raw,cap:v,capped:v<raw};
 }
 function captainRank(list){
   return list.map(p=>({p,l:leadership(p)})).sort((a,b)=>(b.l.v-a.l.v)||(b.p.attr['Consistency']-a.p.attr['Consistency'])||(b.p.ca-a.p.ca));
@@ -1206,7 +1229,7 @@ function applyEngine(){
 const pct=x=>x==null||isNaN(x)?'–':Math.round(x)+'%';
 function money(v){if(v>=1e6)return '£'+(v/1e6).toFixed(2).replace(/\.?0+$/,'')+'m';if(v>=1e3)return '£'+Math.round(v/1e3)+'k';return '£'+v;}
 function wageStr(v){return '£'+v.toLocaleString('en-GB');}
-const ABBR={Adaptability:'Ada','Big-Occasion':'BigOcc','Inj Prone':'InjPr','Off the ball':'OTB','Set Pieces':'SetP'};
+const ABBR={Adaptability:'Ada',Leadership:'Lea',Morale:'Mor','Big-Occasion':'BigOcc','Inj Prone':'InjPr','Off the ball':'OTB','Set Pieces':'SetP'};
 const BAND_TXT=['GK','Sw','D','DM','M','AM','ST'];
 function posText(pl){
   const nat=[],cov=[],sn=[],sc=[];
@@ -1294,7 +1317,7 @@ function buildCols(){
   A('ca','CA',p=>p.ca,{num:true,def:true,tip:'Current Ability'});
   A('pa','PA',p=>p.pa,{num:true,def:true,tip:'Potential Ability (not used in matches)'});
   A('rating','Rating',p=>ratingBest(p).v==null?-1:ratingBest(p).v,{num:true,cls:v=>v<0?'':ratCls(v),fmt:v=>v<0?'–':pct(v),def:true,tip:'How well the engine rates him on the square where he does best (CA and position penalty included), as a % of a perfect player on that square (20 in every attribute the engine reads, CA 200). Uses your picker formation, or the default shape.'});
-  A('potrating','Potential Rating',p=>potentialBest(p).v==null?-1:potentialBest(p).v,{num:true,cls:v=>v<0?'':ratCls(v),fmt:v=>v<0?'–':pct(v),def:true,dim:potPast,tip:'His Rating if his CA reached his PA. His attributes stay as they are, because the game never changes them. It is a ceiling, not a forecast: he may never reach it. Shown faded from age '+POT_AGE+', when CA stops rising on average.'});
+  A('potrating','Potential Rating',p=>potentialBest(p).v==null?-1:potentialBest(p).v,{num:true,cls:v=>v<0?'':ratCls(v),fmt:v=>v<0?'–':pct(v),def:true,dim:potPast,tip:'His Rating if his CA reached his PA. His attributes stay as they are, at their saved, peak-age values (the game caps Adaptability, Leadership, Pace, Stamina and Strength for young and older players). It is a ceiling, not a forecast: he may never reach it. Shown faded from age '+POT_AGE+', when CA stops rising on average.'});
   A('bestsq','Best square',p=>bestLabel(ratingBest(p)),{def:true,tip:'The square where his Rating is highest. If other squares score within 1 point, the line(s) are shown instead of one square.'});
   for(const k of ROLE_KEYS)A('rr_'+k,ROLE_LABEL[k]+' rating',p=>ratRole(p,k),{num:true,cls:v=>v<0?'':ratCls(v),fmt:v=>v<0?'N/A':pct(v),def:false,tip:'Rating if he plays '+ROLE_LABEL[k]+' (his attributes, CA and position penalty are all included). '+(k==='DW'?'Best of the left and right defender squares. ':'')+'Outfield players have no GK rating and keepers only have one.'});
   for(const k of ROLE_KEYS)A('fit_'+k,ROLE_LABEL[k]+' fit',p=>((p.pos[0]>=2)!==(k==='GK'))?-1:roleFitR(p,S.cfg,k),{fit:true,num:true,fmt:v=>v<0?'N/A':pct(v),def:k!=='GK',tip:'Role fit using the '+ROLE_LABEL[k]+' attribute profile (Settings)'});
@@ -1308,7 +1331,7 @@ function buildCols(){
   A('rg_of','Regen of',p=>p.regen&&p.regen.top?p.regen.top.rec['First Name'].replace(/\*/g,'').trim()+' '+p.regen.top.rec['Second Name']:(p.regen?'zz Not found':''),{tip:'The player he replaced, from the starting database. Click for the comparison.'});
   A('rg_conf','Match',p=>p.regen?({likely:3,uncertain:2,none:1})[p.regen.conf]:0,{num:true,fmt:v=>v===3?'Matched':v===2?'Uncertain':v===1?'Not found':'',tip:'How sure the tool is about who he replaced'});
   A('rg_match','Agree',p=>p.regen&&p.regen.top&&p.regen.top.known?Math.round(100*p.regen.top.agree/p.regen.top.known):-1,{num:true,fmt:v=>v<0?'–':v+'%',tip:'Share of the compared attributes that are identical to the replaced player\'s starting values. Players develop, so some difference is normal.'});
-  A('rg_cmp','Attributes checked',p=>p.regen&&p.regen.top?p.regen.top.known:-1,{num:true,fmt:v=>v<0?'–':v+' / 22',tip:'How many of the 22 attributes could be checked against the retired player. The starting database leaves some attributes blank for some players, and Character and Consistency are not compared because the game re-rolls them for a regen.'});
+  A('rg_cmp','Attributes checked',p=>p.regen&&p.regen.top?p.regen.top.known:-1,{num:true,fmt:v=>v<0?'–':v+' / 22',tip:'How many of the 22 attributes could be checked against the retired player. The starting database leaves some attributes blank for some players, and Morale and Consistency are not compared: Morale is not in the database and the game re-rolls Consistency.'});
   A('rg_oclub','Club then',p=>p.regen&&p.regen.top?(p.regen.top.rec['Current Club']||'').replace(/^\*\s*/,''):'',{tip:'His club at the start of the game'});
   A('rg_oca','CA then',p=>p.regen&&p.regen.top?dbAbil(p.regen.top.rec.Ability):-1,{num:true,fmt:v=>v>0?v:'–',tip:'His Current Ability at the start of the game (blank for some players)'});
   A('rg_opa','PA then',p=>p.regen&&p.regen.top?dbAbil(p.regen.top.rec.Potential):-1,{num:true,fmt:v=>v>0?v:'–',tip:'His Potential Ability at the start of the game (blank for some players)'});
@@ -1489,7 +1512,7 @@ function openPlayer(p){
   const a=arrowInfo(p,S.cfg);
   const isGK=p.pos[0]===2;
   const posTbl=h('table',{class:'t',style:'width:auto'},h('tr',null,POS.map(x=>h('th',{style:'cursor:default'},x))),h('tr',null,p.pos.map(v=>h('td',{class:'num'},v===2?h('b',null,'2'):v===1?'1':h('span',{class:'mute'},'0')))));
-  const attrBlock=h('div',{class:'attrs cmattrs'},ATTRS.map(n=>{const v=p.attr[n];return h('div',{class:'attr'},h('span',{class:'n'},n),h('b',{style:'color:'+attrColor(v)},v));}));
+  const attrBlock=h('div',{class:'attrs cmattrs'},ATTRS.map(n=>{const v=p.attr[n],r=p.raw[n];return h('div',{class:'attr'},h('span',{class:'n',style:ATTR_HIDDEN.has(n)?'opacity:.6':'',title:ATTR_HIDDEN.has(n)?'Hidden: the game does not show this one':''},n+(ATTR_HIDDEN.has(n)?' †':'')),h('b',{style:'color:'+attrColor(v)},v,r!==v?h('span',{style:'color:#8fa396;font-weight:400;font-size:11px;margin-left:4px',title:'Saved value. The game caps this by age and uses '+v+' now.'},'('+r+')'):null));}));
   const m=modal([
     h('h2',{style:'margin:0 0 4px'},p.name,' ',h('span',{class:'star'+(S.short.has(plKey(p))?' on':''),onclick:e=>{toggleShort(p);e.target.classList.toggle('on');}},'★')),
     h('div',{class:'mute'},p.age+' years · '+p.nation+' · ',h('span',{class:'link',onclick:()=>{m.remove();openSquadFor(p.clubId);}},p.club),p.league?' · '+p.league:''),
@@ -1509,7 +1532,7 @@ function openPlayer(p){
         h('div',{class:'small mute',style:'margin-top:6px;max-width:260px'},'How the engine rates him if he plays that position. It uses his attributes for that role, his CA and his position penalty. DL/DR is the better of the two sides. Potential is the same score with his PA in place of his CA: a ceiling, not a forecast.')),
       h('div',null,h('h3',null,'Position ratings'),posPitch(p))),
     h('h3',{style:'margin-top:12px'},'Attributes'),attrBlock,
-    h('div',{class:'small mute',style:'margin-top:10px'},'* Talent and the value figure are read from the save and not fully confirmed. Value is the figure the game shows for your club as the buyer, worked out from the game\'s own rule.')
+    h('div',{class:'small mute',style:'margin-top:10px'},'Attributes are the figures the game uses today. Adaptability, Leadership, Pace, Stamina and Strength are capped by age (young players, and Pace, Stamina and Strength again from about 29); the saved maximum is shown in brackets when it is higher. † Hidden: the game does not show it. * Talent and the value figure are read from the save and not fully confirmed. Value is the figure the game shows for your club as the buyer, worked out from the game\'s own rule.')
   ]);
 }
 function openCompare(){
@@ -1721,7 +1744,7 @@ function openRegen(p,pick){
         h('h3',{style:'margin:2px 0'},regName(r)),
         h('div',{class:'mute small'},[r.Nation,r['Date of Birth']?'born '+r['Date of Birth']:'',r['Current Club']?'club then: '+r['Current Club']:'',r.Ability?'CA then '+dbAbil(r.Ability):'',r.Potential?'PA then '+dbAbil(r.Potential):''].filter(Boolean).join(' · ')),
         h('table',{class:'t',style:'width:auto;margin-top:10px'},h('tr',null,['Attribute',regName({'First Name':p.first,'Second Name':p.last})+' (now)',regName(r)+' (start)',''].map(x=>h('th',{style:'cursor:default'},x))),
-          ATTRS.map(a=>{const v0=dbv(a),v1=p.attr[a];const known=v0>0;return h('tr',null,h('td',{class:'mute'},a),h('td',{class:'num',style:'color:'+attrColor(v1)+';font-weight:700'},v1),h('td',{class:'num',style:known?'':'color:var(--mute)'},known?v0:'–'),h('td',{style:'text-align:center'},known?(v0===v1?'✓':Math.abs(v0-v1)===1?'≈':''):''));})));
+          ATTRS.map(a=>{const v0=dbv(a),v1=p.raw[a];const known=v0>0;return h('tr',null,h('td',{class:'mute'},a),h('td',{class:'num',style:'color:'+attrColor(v1)+';font-weight:700'},v1),h('td',{class:'num',style:known?'':'color:var(--mute)'},known?v0:'–'),h('td',{style:'text-align:center'},known?(v0===v1?'✓':Math.abs(v0-v1)===1?'≈':''):''));})));
     }
     const ex=cur===0&&rg.cands.length>1?'':'';
     box.replaceChildren(
@@ -1729,7 +1752,7 @@ function openRegen(p,pick){
       h('div',{class:'mute'},p.age+' years · '+p.nation+' · '+p.club+' · CA '+p.ca+' · PA '+p.pa),
       h('p',{class:'small',style:'max-width:620px'},rg.nCand>1?rg.nCand+' players in his slot could be the one he replaced (same nationality and position). They are ranked by how many attributes still match. A player he replaced can have changed since the start of the game, and the starting database leaves some attributes blank (–), so those cannot be checked.':rg.nCand===1?'Only one player in his slot is a fit (same nationality and position).':''),
       candList,body,
-      c?h('div',{class:'small mute',style:'margin-top:10px;max-width:620px'},'A tick means the attribute is identical and ≈ means it is one point out. Players develop, so some difference is normal. Character and Consistency are left out because the game re-rolls them for a regen.'):h('span'));
+      c?h('div',{class:'small mute',style:'margin-top:10px;max-width:620px'},'A tick means the attribute is identical and ≈ means it is one point out. Players develop, so some difference is normal. Morale and Consistency are left out: Morale is not in the database and the game re-rolls Consistency.'):h('span'));
   }
   draw();modal(box);
 }
@@ -1950,11 +1973,11 @@ function rolesPanel(roles){
   const col=(t,arr,fn)=>h('div',{class:'cc'},h('b',null,t),arr.map((x,i)=>h('div',{class:'cl'+(i?'':' f1')},h('span',null,(i+1)+'. '+x.p.name),h('span',null,fn(x)))));
   return h('div',{class:'panel'},h('h3',null,'Captain and set pieces'),
     h('div',{class:'caps'},
-      col('Captain',roles.cap,x=>'Inf '+x.p.attr['Influence']+(x.l.capped?' · age cap':'')),
+      col('Captain',roles.cap,x=>'Lead '+x.p.attr['Leadership']+(x.l.capped?' (age cap; saved '+x.p.raw['Leadership']+')':'')),
       col('Corners',roles.cor,x=>pct(x.v)),
       col('Direct free kicks',roles.fk,x=>pct(x.v)),
       col('Penalties',roles.pen,x=>pct(x.v))),
-    h('div',{class:'small mute',style:'margin-top:6px'},'Captain: team leadership counts the captain five times against one for each outfield player, so pick the highest leadership: about 0.8 x Influence, capped for players under 24. Match seasoning and morale also matter but are not read from the save. Corners: the engine picks the taker with 30% Creativity and 70% Set Pieces. Direct free kicks and penalties: the kick itself uses 50% Set Pieces and 50% Shooting, so the best corner taker is not always the best free-kick finisher. Penalties use the same finishing profile, so that list matches the free kicks; whether the game lets any player be the designated penalty taker is not confirmed. The game picks takers itself, so these are the players most likely to be chosen, shown as a % of the best outfield player in the save.'));
+    h('div',{class:'small mute',style:'margin-top:6px'},'Captain: team leadership counts the captain five times against one for each outfield player, so pick the highest leadership: about 0.8 x Leadership, which the game caps by age (up to about 22). Match seasoning and morale also matter but are not read from the save. Corners: the engine picks the taker with 30% Creativity and 70% Set Pieces. Direct free kicks and penalties: the kick itself uses 50% Set Pieces and 50% Shooting, so the best corner taker is not always the best free-kick finisher. Penalties use the same finishing profile, so that list matches the free kicks; whether the game lets any player be the designated penalty taker is not confirmed. The game picks takers itself, so these are the players most likely to be chosen, shown as a % of the best outfield player in the save.'));
 }
 function penaltyPanel(roles,players){
   const corner=new Map(spRank(players,'corner',S.world.players).map(x=>[x.p.idx,x.v]));
@@ -2167,7 +2190,7 @@ function renderAbout(root){
       h('ul',null,
         li(B('Retired Player / Regen Player.'),' The amber block is the retired player as he was at the start of the game (name, club, CA and PA then). The green block is the regen as he is now. Click the retired player to compare their attributes side by side.'),
         li(B('Uncertain and Not found.'),' Almost every regen is matched to one retired player, so nothing is shown for those. ',B('Uncertain'),' means two or more players in the same gap fit equally well, usually two players of the same nation and position side by side in the database with no attributes recorded, so the file cannot tell them apart. The best guess is shown and you can switch between them. ',B('Not found'),' means nobody in that place fits, which is rare.'),
-        li(B('Attributes checked.'),' How many of the 22 attributes could be compared with the retired player. The starting database leaves some blank, and Character and Consistency are never compared because the game re-rolls them. Players develop, so attributes drift apart over the seasons. That does not matter: a regen stays a regen, with the same retired player, however much his attributes change, because it rests on his place in the list, his nationality and his positions.'),
+        li(B('Attributes checked.'),' How many of the 22 attributes could be compared with the retired player. The starting database leaves some blank, and Morale and Consistency are never compared (Morale is not in the database; the game re-rolls Consistency). Players develop, so attributes drift apart over the seasons. That does not matter: a regen stays a regen, with the same retired player, however much his attributes change, because it rests on his place in the list, his nationality and his positions.'),
         li(B('Is regen'),' in the Scout filters shows only regens and adds a Regen of column (in orange) to the list. You can also search for the retired player by name on the Regens tab.')),
       h('p',null,B('Limits.')),
       h('ul',null,
@@ -2231,8 +2254,8 @@ function renderAbout(root){
         h('p',{class:'small'},'The game sets this up by default. The number in a file name is the save slot: slot 1 files end in 1, slot 2 files end in 2, and so on, so you will only see sets for the slots you have used. The example below shows slot 1, plus one slot 2 set. PLAYERS.DB1, TMDATA.DB1 and GAMESS16.IDX are shared by all saves. Brave New World uses the same set with different names: its save files end in .SNW, its slot list is GAMESSNW.IDX and its team database is TM_BNW.DB1. The tool spots which version a save is from the file names.'),
         h('pre',{class:'dirlist'},'PLDATA1.S16   TMDATA1.S16   GNDATA1.S16   MGDATA1.S16   CPDATA1.S16     (save slot 1)\nPLDATA2.S16   TMDATA2.S16   GNDATA2.S16   MGDATA2.S16   CPDATA2.S16     (save slot 2)\nGAMESS16.IDX\nPLAYERS.DB1\nTMDATA.DB1'))),
     sec('About',
-      h('p',null,B('Version 1.5'),' (November 2026). Loans: players on loan are counted for the club they are on loan to, and listed as out on loan (not picked) for the club they came from. A fan-made tool. Not affiliated with or endorsed by the game\'s publisher or developer.'),
-      h('details',{class:'fold'},h('summary',null,'Version history'),h('ul',null,li(B('v1.4'),' (November 2026): Interested filter. Shows only the players who would be interested in joining your club, using the game\'s own test.'),li(B('v1.3'),' (November 2026): Potential Rating. A new Scout column, filter and player-window figure showing how a player would rate if his CA reached his PA.'),li(B('v1.2.1'),' (November 2026): fixes for long-running saves. Clubs now show their current division however many seasons have passed, and nationalities are named even when no original players are left.'),li(B('v1.2'),' (November 2026): opens Brave New World saves as well as v2. Opens saves from the original game, including the unpatched 2.81 version, which stores its data differently. Clearer messages when a save file cannot be read.'),li(B('v1.1'),' (November 2026): new Regens tab and "Is regen" filter in Scout, showing who each regen replaced. Goalkeeper added to the league reference and Best 11 comparison. Tick boxes in Find players aligned.'),li(B('v1.0'),' (November 2026): first public release. Scout with role finder and engine-based Rating, Assistant Manager with best 11, squad depth and league reference, shortlist and settings.'))),
+      h('p',null,B('Version 1.6'),' (December 2026). Attributes now match the game: several were read from the wrong place in the save (Aggression, Adaptability, Leadership, Morale), and the game\'s age caps on Adaptability, Leadership, Pace, Stamina and Strength are applied everywhere (player window, columns, filters, ratings, captain). Loans: players come back to their own club when a loan ends. A fan-made tool. Not affiliated with or endorsed by the game\'s publisher or developer.'),
+       h('details',{class:'fold'},h('summary',null,'Version history'),h('ul',null,li(B('v1.5'),' (November 2026): Loans. Players on loan are counted for the club they are on loan to, and listed as out on loan (not picked) for the club they came from.'),li(B('v1.4'),' (November 2026): Interested filter. Shows only the players who would be interested in joining your club, using the game\'s own test.'),li(B('v1.3'),' (November 2026): Potential Rating. A new Scout column, filter and player-window figure showing how a player would rate if his CA reached his PA.'),li(B('v1.2.1'),' (November 2026): fixes for long-running saves. Clubs now show their current division however many seasons have passed, and nationalities are named even when no original players are left.'),li(B('v1.2'),' (November 2026): opens Brave New World saves as well as v2. Opens saves from the original game, including the unpatched 2.81 version, which stores its data differently. Clearer messages when a save file cannot be read.'),li(B('v1.1'),' (November 2026): new Regens tab and "Is regen" filter in Scout, showing who each regen replaced. Goalkeeper added to the league reference and Best 11 comparison. Tick boxes in Find players aligned.'),li(B('v1.0'),' (November 2026): first public release. Scout with role finder and engine-based Rating, Assistant Manager with best 11, squad depth and league reference, shortlist and settings.'))),
       h('p',null,'Created by ',X('RobertoLarcos_6','@RobertoLarcos_6'),'. Contact and updates on X. If the tool helps you, you can ',coffeeBtn('coffeelink','buy me a coffee'),'.'),
       h('p',null,...DISCLAIMER()),
       h('p',null,'The engine scoring is a port of the game\'s own routines, checked against the original program. The way the match engine uses attributes was also informed by John North\'s "Exploring the Match Engine" article. Everything runs in your browser.')),
