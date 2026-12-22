@@ -457,6 +457,14 @@ table.fz2 td.num,table.fz2 th.num{text-align:center}
 .busy{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9998;background:#1c1416;color:#ffd400;padding:8px 16px;border-radius:8px;font-weight:600}
 .ld-drag{cursor:pointer;padding:26px 16px!important}.ld-drag:hover,.ld-drag:focus{background:rgba(179,18,27,.1)!important;outline:none}
 .ld-pathc{display:inline-block;margin-top:8px;font-size:12px;background:var(--head);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+.loadov{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:rgba(20,10,12,.55);backdrop-filter:blur(2px)}
+.lo-card{background:var(--panel);border-top:6px solid #b3121b;border-radius:14px;padding:26px 34px;min-width:380px;max-width:560px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.lo-spin{width:42px;height:42px;margin:0 auto 12px;border:5px solid rgba(179,18,27,.2);border-top-color:#b3121b;border-radius:50%;animation:lospin .9s linear infinite}
+@keyframes lospin{to{transform:rotate(360deg)}}
+.lo-title{font-size:20px;font-weight:800;color:#b3121b;margin-bottom:6px;word-break:break-word}.lo-step{font-size:14px;margin-bottom:12px;min-height:1.3em}
+.lo-bar{height:6px;border-radius:3px;background:rgba(179,18,27,.15);overflow:hidden;margin-bottom:10px}.lo-bar i{display:block;height:100%;width:35%;background:#b3121b;border-radius:3px;animation:lobar 1.3s ease-in-out infinite}
+@keyframes lobar{0%{margin-left:-35%}100%{margin-left:100%}}.lo-time{margin-top:6px;color:var(--mute)}
+.loadov.ok .lo-spin{animation:none;border-color:#1f8a3a}.loadov.ok .lo-title{color:#1f8a3a}.loadov.ok .lo-bar,.loadov.bad .lo-bar{display:none}.loadov.bad .lo-spin{animation:none;border-color:#b3121b}
 </style></head>
 
 <body><div id="top"><header id="hdr"></header><nav id="tabs"></nav></div><main id="view"></main>
@@ -1999,10 +2007,19 @@ const idb={open(){return new Promise((res,rej)=>{const r=indexedDB.open('cm0102'
   async get(k){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('kv').objectStore('kv').get(k);t.onsuccess=()=>res(t.result);t.onerror=()=>rej(t.error);});},
   async set(k,v){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('kv','readwrite').objectStore('kv').put(v,k);t.onsuccess=()=>res();t.onerror=()=>rej(t.error);});}};
 async function loadFile(file,info){
-  const say=t=>info&&info.replaceChildren(h('div',null,t));
-  try{say('Opening '+file.name+'…');const W=await loadWorld(file,say);say('Working out engine ratings for '+W.players.length.toLocaleString('en-GB')+' players…');await new Promise(r=>setTimeout(r,20));
-    S.world=W;recalc();await amStatus(W);AM.memo=new Map();AM.league=null;S.page=0;render();regensAuto();}
-  catch(e){console.error(e);info&&info.replaceChildren(h('div',{style:'color:var(--bad)'},'Could not read the save. '+(e.message||e)));}}
+  const ov=loadOverlay(file.name,!!S.world);
+  const say=t=>{info&&info.replaceChildren(h('div',null,t));ov.step(t);};
+  try{say('Opening '+file.name+'…');const W=await loadWorld(file,say);say('Working out engine ratings for '+W.players.length.toLocaleString('en-GB')+' players…');await new Promise(r=>setTimeout(r,30));
+    S.world=W;recalc();say('Reading injuries, bans and condition…');await new Promise(r=>setTimeout(r,20));await amStatus(W);AM.memo=new Map();AM.league=null;S.page=0;render();ov.done('Loaded '+file.name);regensAuto();}
+  catch(e){console.error(e);ov.fail('Could not read the save. '+(e.message||e));info&&info.replaceChildren(h('div',{style:'color:var(--bad)'},'Could not read the save. '+(e.message||e)));}}
+/* full-screen loading card for the first load and for Reload save */
+function loadOverlay(name,again){let o=document.getElementById('loadov');if(o)o.remove();
+  const stepEl=h('div',{class:'lo-step'},'Starting…');const t0=Date.now();const tm=h('div',{class:'lo-time small'},'');
+  o=h('div',{id:'loadov',class:'loadov'},h('div',{class:'lo-card'},h('div',{class:'lo-spin'}),h('div',{class:'lo-title'},(again?'Reloading ':'Loading ')+name),stepEl,
+    h('div',{class:'lo-bar'},h('i',null)),h('div',{class:'small mute'},'Big saves can take up to a minute. Please keep this tab open.'),tm));document.body.append(o);
+  const iv=setInterval(()=>{tm.textContent=Math.round((Date.now()-t0)/1000)+' s';},1000);
+  return {step:t=>{stepEl.textContent=t;},done:t=>{clearInterval(iv);o.classList.add('ok');stepEl.textContent=t;o.querySelector('.lo-title').textContent='Done';setTimeout(()=>o.remove(),900);},
+    fail:t=>{clearInterval(iv);o.classList.add('bad');o.querySelector('.lo-title').textContent='Could not load the save';stepEl.textContent=t;o.querySelector('.lo-card').append(h('button',{class:'b',style:'margin-top:12px',onclick:()=>o.remove()},'Close'));}};}
 function showLoader(){
   const root=$('#view');root.replaceChildren();const info=h('div',{class:'small',style:'margin-top:12px'});LOADER.info=info;
   const steps=[['1','Save in the game','The tool reads your saved game, so save first.'],['2','Drop your .sav anywhere on this page','Drag it from your Championship Manager 01-02 folder, or click the box below to choose it.'],['3','Scout and pick your team','Filter the whole database, hidden stats included, and get your best 11.']];
@@ -2020,7 +2037,7 @@ function showLoader(){
 const LOADER={info:null};
 const saveInput=h('input',{type:'file',accept:'.sav',style:'display:none',onchange:e=>{const f=e.target.files[0];e.target.value='';if(f){S.handle=null;openSaveFile(f);}}});
 function pickSave(){if(!saveInput.isConnected)document.body.append(saveInput);saveInput.click();}
-async function openSaveFile(f){const tab=S.tab;const info=S.world?null:LOADER.info;if(S.world)loadBusy('Loading '+f.name+'…');await loadFile(f,info);if(S.world){S.tab=tab;render();}loadBusy(null);}
+async function openSaveFile(f){const tab=S.tab;const info=S.world?null:LOADER.info;await loadFile(f,info);if(S.world){S.tab=tab;render();}}
 function loadBusy(t){let b=document.getElementById('busy');if(!t){if(b)b.remove();return;}if(!b){b=h('div',{id:'busy',class:'busy'});document.body.append(b);}b.textContent=t;}
 async function reloadSave(btn){const hd=S.handle;if(hd){try{let ok=hd.queryPermission?await hd.queryPermission({mode:'read'}):'granted';if(ok!=='granted')ok=await hd.requestPermission({mode:'read'});if(ok==='granted'){const f=await hd.getFile();btn.disabled=true;btn.textContent='Reloading…';await openSaveFile(f);return;}}catch(e){console.warn(e);}S.handle=null;}
   pickSave();}
