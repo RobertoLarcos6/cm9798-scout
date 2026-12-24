@@ -1706,12 +1706,12 @@ const RG=(()=>{
   // the order. The longest run of players whose surname numbers keep rising = the original players; everyone else is a regen.
   // Checked on Hearts26 AI against the starting database: 14,852 of 14,966 regens found, 29 wrongly. Who they replaced needs the database.
   function detect(saveStaff){const sdv=new DataView(saveStaff.buffer,saveStaff.byteOffset,saveStaff.byteLength);const n=Math.floor(saveStaff.length/SV);
-    const pl=[];for(let i=0;i<n;i++){const pid=sdv.getInt32(i*SV+0x61,true);if(pid>=0)pl.push([pid,i,sdv.getInt32(i*SV+8,true)]);}
+    const pl=[];for(let i=0;i<n;i++){const pid=sdv.getInt32(i*SV+0x61,true);if(pid>=0)pl.push([pid,i,sdv.getInt32(i*SV+8,true),sdv.getInt16(i*SV+18,true)]);}
     pl.sort((a,b)=>a[0]-b[0]);const tails=[],tailI=[],prev=new Int32Array(pl.length).fill(-1);
     pl.forEach((x,k)=>{const v=x[2];let lo=0,hi=tails.length;while(lo<hi){const m=(lo+hi)>>1;if(tails[m]<=v)lo=m+1;else hi=m;}tails[lo]=v;tailI[lo]=k;prev[k]=lo>0?tailI[lo-1]:-1;});
     const keep=new Uint8Array(pl.length);let k=tailI[tails.length-1]??-1;while(k>=0){keep[k]=1;k=prev[k];}
-    const regen=new Set();pl.forEach((x,k)=>{if(!keep[k])regen.add(x[1]);});
-    return {regen,of:new Map(),anchors:pl.length-regen.size,matched:pl.length-regen.size,total:pl.length,dbCount:0,usedDb:new Set(),saveOnly:true};}
+    const regen=new Set();let old=0,oldIn=0;pl.forEach((x,k)=>{if(!keep[k])regen.add(x[1]);if(x[3]>1900&&x[3]<=1981){old++;if(keep[k])oldIn++;}});
+    return {regen,of:new Map(),anchors:pl.length-regen.size,matched:pl.length-regen.size,total:pl.length,dbCount:0,usedDb:new Set(),saveOnly:true,oldOrder:old?oldIn/old:0};}
   return {compute,readPack,detect};
 })();
 //=RG;
@@ -2802,8 +2802,9 @@ async function runRegens(got){const W=S.world;
   const st=await W.sv.read('staff.dat'),pl=await W.sv.read('player.dat');
   const r=got.saveOnly?RG.detect(st):RG.compute(st,W.names,got.pack?{pack:got.pack}:{staff:await rd(got.staff),first:await rd(got.first),second:await rd(got.second),common:await rd(got.common)},pl);
   // from the save alone this relies on the starting database being in surname order (as the game's own databases are). If far too
-  // many players break that order, the database isn't, so don't guess: the Data folder is needed. (Hearts26 AI after 4+ seasons: 28%.)
-  const ok=got.saveOnly?r.matched>=r.total*0.55:r.matched>=r.total*0.5;
+  // many players break that order, the database isn't, so don't guess: the Data folder is needed. Measured only on players born by 1981, who
+  // were all in the starting database (regens are younger), so long careers don't trip it.
+  const ok=got.saveOnly?r.oldOrder>=0.9:r.matched>=r.total*0.5;
   if(!ok&&got.saveOnly){for(const p of W.players){p.regen=false;p.regenOf=null;}W.regens=null;return {ok:false};}
   for(const p of W.players){p.regen=ok&&r.regen.has(p.si);p.regenOf=p.regen?r.of.get(p.si)||null:null;}
   // a regen whose row lies past the end of the starting player list did not replace anyone: the game added a new player
