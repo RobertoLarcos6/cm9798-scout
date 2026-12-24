@@ -1625,26 +1625,40 @@ const RG=(()=>{
   const lat=(b,o,n)=>{let s='';for(let i=0;i<n;i++){const c=b[o+i];if(!c)break;s+=String.fromCharCode(c);}return s;};
   const nameList=u8=>{const out=[];for(let o=0;o+60<=u8.length;o+=60)out.push(lat(u8,o,50));return out;};
   const DB=157,SV=110;
-  function compute(saveStaff,sN,db,savePl){
-    const pdv=savePl?new DataView(savePl.buffer,savePl.byteOffset,savePl.byteLength):null;
-    const saveP=i=>{if(!pdv)return null;const pid=sdv.getInt32(i*SV+0x61,true);const q=pid*70;if(pid<0||q+70>savePl.length)return null;const pos=[];for(let t=0;t<12;t++)pos.push(pdv.getInt8(q+0x0f+t));return {pa:pdv.getInt16(q+7,true),pos};};
-    const dv=new DataView(db.staff.buffer,db.staff.byteOffset,db.staff.byteLength);
+  const g=(L,i)=>i>=0&&i<L.length?L[i]:'';
+  function keyMaps(n,nm,day,yr){const dName=new Array(n),dKey=new Map();for(let j=0;j<n;j++){const x=nm(j);dName[j]=x;const k=x+'|'+day(j)+'|'+yr(j);dKey.set(k,dKey.has(k)?-1:j);}return {dName,dKey};}
+  // from the four Data files the user picks
+  function fileAcc(db){const dv=new DataView(db.staff.buffer,db.staff.byteOffset,db.staff.byteLength);
     const dF=nameList(db.first),dS=nameList(db.second),dC=nameList(db.common);
-    // every 157-byte record is one person. Do not require the ids to run 0, 1, 2... without a gap (some database updates may not), only
-    // that the file is made of such records and their name numbers point into the name files.
     // people come first in staff.dat, one 157-byte record each with its id at +0 (0, 1, 2...), followed by other records. Read people while the
     // ids keep increasing and the name numbers point into the name files (a database update with a gap in the ids still reads).
     const nAll=Math.floor(db.staff.length/DB);let nDB=0,prevId=-1;
     for(;nDB<nAll;nDB++){const o=nDB*DB,id=dv.getInt32(o,true),f=dv.getInt32(o+4,true),s2=dv.getInt32(o+8,true);if(id<=prevId||id>prevId+1000||f<0||f>=dF.length||s2<0||s2>=dS.length)break;prevId=id;}
     if(nDB<1000)throw new Error('The staff.dat you chose does not look like a CM 01/02 staff.dat ('+db.staff.length.toLocaleString('en-GB')+' bytes, '+nDB+' people read). Use the four files from the Data folder of the game this save comes from, all from the same folder.');
-    const g=(L,i)=>i>=0&&i<L.length?L[i]:'';
-    const dName=new Array(nDB),dKey=new Map();
-    for(let j=0;j<nDB;j++){const o=j*DB;const nm=g(dF,dv.getInt32(o+4,true))+'|'+g(dS,dv.getInt32(o+8,true))+'|'+g(dC,dv.getInt32(o+12,true));dName[j]=nm;
-      const k=nm+'|'+dv.getInt16(o+16,true)+'|'+dv.getInt16(o+18,true);dKey.set(k,dKey.has(k)?-1:j);}
+    let o=nDB*DB,kk=0;while(o+68<=db.staff.length&&dv.getInt32(o,true)===kk){o+=68;kk++;}const PB=o;const nP=Math.floor((db.staff.length-PB)/70);
+    const K=keyMaps(nDB,j=>g(dF,dv.getInt32(j*DB+4,true))+'|'+g(dS,dv.getInt32(j*DB+8,true))+'|'+g(dC,dv.getInt32(j*DB+12,true)),j=>dv.getInt16(j*DB+16,true),j=>dv.getInt16(j*DB+18,true));
+    return {nDB,nP,dName:K.dName,dKey:K.dKey,plOf:j=>dv.getInt32(j*DB+145,true),nat:j=>dv.getInt32(j*DB+0x1a,true),year:j=>dv.getInt16(j*DB+18,true),
+      plPA:q=>dv.getInt16(PB+q*70+7,true),plCA:q=>dv.getInt16(PB+q*70+5,true),plPos:(q,t)=>dv.getInt8(PB+q*70+0x0f+t)};}
+  // from the starting database built into the tool (players only, in database order). Its names are numbers into the save's own name
+  // tables: a save keeps the starting database's name tables unchanged and adds a few names at the end.
+  function packAcc(P,sN){const n=P.n;const K=keyMaps(n,j=>g(sN.first,P.f[j])+'|'+g(sN.second,P.s[j])+'|'+g(sN.common,P.c[j]),j=>P.d[j],j=>P.y[j]);
+    return {playersOnly:true,nDB:n,nP:n,dName:K.dName,dKey:K.dKey,plOf:j=>j,nat:j=>P.na[j],year:j=>P.y[j],plPA:q=>P.pa[q],plCA:q=>P.ca[q],plPos:(q,t)=>P.pos[t*n+q]};}
+  // unpack a built-in database file (gzip of: 'CMRG', count, then columns)
+  async function readPack(buf){let u=new Uint8Array(buf);
+    if(u[0]===0x1f&&u[1]===0x8b){const ds=new DecompressionStream('gzip');const r=new Response(new Blob([u]).stream().pipeThrough(ds));u=new Uint8Array(await r.arrayBuffer());}
+    if(String.fromCharCode(u[0],u[1],u[2],u[3])!=='CMRG')throw new Error('not a regen database file');
+    const n=new DataView(u.buffer,u.byteOffset).getUint32(4,true);let o=8;const ab=u.buffer.slice(u.byteOffset,u.byteOffset+u.length);
+    const take=(T,b)=>{const a=new T(ab.slice(o,o+n*b));o+=n*b;return a;};
+    const f=take(Int32Array,4),s=take(Int32Array,4),c=take(Int32Array,4),d=take(Int16Array,2),y=take(Int16Array,2),na=take(Int16Array,2),pa=take(Int16Array,2),ca=take(Int16Array,2);
+    const pos=new Int8Array(ab.slice(o,o+12*n));return {n,f,s,c,d,y,na,pa,ca,pos};}
+  function compute(saveStaff,sN,db,savePl){
+    const pdv=savePl?new DataView(savePl.buffer,savePl.byteOffset,savePl.byteLength):null;
+    const saveP=i=>{if(!pdv)return null;const pid=sdv.getInt32(i*SV+0x61,true);const q=pid*70;if(pid<0||q+70>savePl.length)return null;const pos=[];for(let t=0;t<12;t++)pos.push(pdv.getInt8(q+0x0f+t));return {pa:pdv.getInt16(q+7,true),pos};};
+    const A=db.pack?packAcc(db.pack,sN):fileAcc(db);const nDB=A.nDB,dName=A.dName,dKey=A.dKey;
     const sdv=new DataView(saveStaff.buffer,saveStaff.byteOffset,saveStaff.byteLength);const n=Math.floor(saveStaff.length/SV);
     const sName=new Array(n),cand=new Array(n).fill(-1);
     for(let i=0;i<n;i++){const o=i*SV;const nm=g(sN.first,sdv.getInt32(o+4,true))+'|'+g(sN.second,sdv.getInt32(o+8,true))+'|'+g(sN.common,sdv.getInt32(o+12,true));sName[i]=nm;
-      const v=dKey.get(nm+'|'+sdv.getInt16(o+16,true)+'|'+sdv.getInt16(o+18,true));if(v!=null&&v>=0)cand[i]=v;}
+      if(A.playersOnly&&sdv.getInt32(o+0x61,true)<0)continue;const v=dKey.get(nm+'|'+sdv.getInt16(o+16,true)+'|'+sdv.getInt16(o+18,true));if(v!=null&&v>=0)cand[i]=v;}
     // keep the longest run of exact matches that stays in database order (drops chance look-alikes)
     const idx=[];for(let i=0;i<n;i++)if(cand[i]>=0)idx.push(i);
     const tails=[],tailI=[],prev=new Array(idx.length).fill(-1);
@@ -1653,7 +1667,7 @@ const RG=(()=>{
     // within each stretch between anchors, match by names alone, in order
     let ps=-1,pd=-1,extra=0;
     for(let a=0;a<=n;a++){if(a<n&&map[a]==null)continue;const ad=a<n?map[a]:nDB;let d=pd+1;
-      for(let s=ps+1;s<a;s++){for(let j=d;j<ad;j++)if(dName[j]===sName[s]){map[s]=j;d=j+1;extra++;break;}}
+      for(let s=ps+1;s<a;s++){if(A.playersOnly&&sdv.getInt32(s*SV+0x61,true)<0)continue;for(let j=d;j<ad;j++)if(dName[j]===sName[s]){map[s]=j;d=j+1;extra++;break;}}
       ps=a;pd=ad;}
     const regen=new Set();for(let i=0;i<n;i++)if(map[i]==null&&sdv.getInt32(i*SV+0x61,true)>=0)regen.add(i);
     const usedDb=new Set();for(let i=0;i<n;i++)if(map[i]!=null)usedDb.add(map[i]);
@@ -1662,13 +1676,12 @@ const RG=(()=>{
     // matched players belong to the database players between them who are no longer in the save. An order-keeping match inside each
     // stretch (scored on nationality, PA and positions) gives every regen in it his original player. Checked on Hearts26 AI: 99% share
     // the nationality, e.g. Todor Stefanov in the row of Hristo Stoichkov.
-    let o=nDB*DB,kk=0;while(o+68<=db.staff.length&&dv.getInt32(o,true)===kk){o+=68;kk++;}const PB=o;const nP=Math.floor((db.staff.length-PB)/70);
-    const pl2st=new Int32Array(nP).fill(-1);for(let j=0;j<nDB;j++){const pi=dv.getInt32(j*DB+145,true);if(pi>=0&&pi<nP)pl2st[pi]=j;}
+    const nP=A.nP;const pl2st=new Int32Array(nP).fill(-1);for(let j=0;j<nDB;j++){const pi=A.plOf(j);if(pi>=0&&pi<nP)pl2st[pi]=j;}
     const NR=savePl?Math.floor(savePl.length/70):0;const rowSi=new Int32Array(NR).fill(-1),rowDb=new Int32Array(NR).fill(-1);
-    for(let i=0;i<n;i++){const pid=sdv.getInt32(i*SV+0x61,true);if(pid<0||pid>=NR)continue;rowSi[pid]=i;if(map[i]!=null){const dp=dv.getInt32(map[i]*DB+145,true);if(dp>=0)rowDb[pid]=dp;}}
+    for(let i=0;i<n;i++){const pid=sdv.getInt32(i*SV+0x61,true);if(pid<0||pid>=NR)continue;rowSi[pid]=i;if(map[i]!=null){const dp=A.plOf(map[i]);if(dp>=0)rowDb[pid]=dp;}}
     const usedP=new Set();for(let r=0;r<NR;r++)if(rowDb[r]>=0)usedP.add(rowDb[r]);
     const rInfo=r=>{const i=rowSi[r];if(i<0||!regen.has(i))return null;const pos=[];for(let t=0;t<12;t++)pos.push(pdv.getInt8(r*70+0x0f+t));return {nat:sdv.getInt32(i*SV+0x1a,true),pa:pdv.getInt16(r*70+7,true),pos};};
-    const cInfo=q=>{const j=pl2st[q];const b=PB+q*70;const pos=[];for(let t=0;t<12;t++)pos.push(dv.getInt8(b+0x0f+t));return {j,nat:j<0?-9:dv.getInt32(j*DB+0x1a,true),pa:dv.getInt16(b+7,true),pos};};
+    const cInfo=q=>{const j=pl2st[q];const pos=[];for(let t=0;t<12;t++)pos.push(A.plPos(q,t));return {j,nat:j<0?-9:A.nat(j),pa:A.plPA(q),pos};};
     const posD=(x,y)=>{let d=0;for(let t=0;t<12;t++)d+=Math.abs(x.pos[t]-y.pos[t]);return d;};
     const sc=(x,y)=>x?(x.nat===y.nat?1000:0)+(y.pa>0&&x.pa===y.pa?1000:0)-posD(x,y):0;
     const link=new Map(),takenQ=new Set();
@@ -1684,10 +1697,11 @@ const RG=(()=>{
     const of=new Map();
     for(const i of regen){const L=link.get(i);if(!L){of.set(i,{conf:'chain'});continue;}const c=cInfo(L.q);const pid=sdv.getInt32(i*SV+0x61,true);
       const natOk=c.nat===sdv.getInt32(i*SV+0x1a,true);
-      of.set(i,{conf:natOk?'likely':'uncertain',slot:true,name:dName[c.j].split('|'),born:dv.getInt16(c.j*DB+18,true),ca:dv.getInt16(PB+L.q*70+5,true),pa:c.pa});}
-    return {regen,of,anchors,matched:anchors+extra,total:n,dbCount:nDB,usedDb};
+      of.set(i,{conf:natOk?'likely':'uncertain',slot:true,name:dName[c.j].split('|'),born:A.year(c.j),ca:A.plCA(L.q),pa:c.pa});}
+    let tot=n;if(A.playersOnly){tot=0;for(let i=0;i<n;i++)if(sdv.getInt32(i*SV+0x61,true)>=0)tot++;}
+    return {regen,of,anchors,matched:anchors+extra,total:tot,dbCount:nDB,usedDb};
   }
-  return {compute};
+  return {compute,readPack};
 })();
 //=RG;
 
@@ -2066,7 +2080,7 @@ function renderScout(root,shortOnly){
           chip('eu','EU national','Holds an EU passport (first or second nationality), or is Swiss. He never needs a work permit, and does not count as non-EU anywhere.',f.eu,v=>{f.eu=v;go();}),
           chip('permit','Would get work permit','Players a British or Irish club could sign: EU nationals, plus non-EU players who pass the game\'s own work permit test (world reputation over 8,500, wage over £35,000 a week, under 24 with PA over 190, or enough recent caps for his country). Uses his current wage; a real application also has a little luck in it, so borderline cases can go either way.',f.permit,v=>{f.permit=v;if(!v){go();return;}document.body.style.cursor='progress';setTimeout(()=>permitData().then(d=>{document.body.style.cursor='';if(!d)alert('Could not read the recent international games from this save, so the caps rule uses career caps only.');go();}),20);}),
           chip('rcl','Release clause','A minimum-fee release clause. The game will not let a club turn down a bid that meets it.',f.rcl==='Has a clause',v=>{f.rcl=v?'Has a clause':'';go();}),
-          chip('regen','Is regen','Players the game created during your career. Needs the Data folder files, see the Regens tab.',f.regen,v=>{f.regen=v;S.page=0;if(v&&!(S.world.regens&&S.world.regens.ok))alert('Is regen needs the Data folder files. Add them in the Regens tab.');refreshScout();}),
+          chip('regen','Is regen','Players the game created during your career (see the Regens tab).',f.regen,v=>{f.regen=v;S.page=0;if(v&&!(S.world.regens&&S.world.regens.ok))alert('Regens are not available for this save yet: see the Regens tab.');refreshScout();}),
           chip('short','Shortlist only','Only players on your shortlist (the ★ column)',f.short,v=>{f.short=v;go();}));})())),
     sec(2,'Player profile',fl(rng('Age',numInput(f,'ageMin','min'),numInput(f,'ageMax','max')),rng('Current Ability',numInput(f,'caMin','min'),numInput(f,'caMax','max')),rng('Potential Ability',numInput(f,'paMin','min'),numInput(f,'paMax','max')),
       rng('Rating / Potential Rating (min)',numInput(f,'ratMin','rating'),numInput(f,'potMin','potential')),
@@ -2148,7 +2162,7 @@ function renderSettings(root){
     h('div',{class:'panel'},h('h3',null,'This save'),h('div',{class:'kv'},
       h('div',null,'File'),h('div',null,Wd.file||''),h('div',null,'Game date'),h('div',null,gameDateText(Wd.gameDate)),h('div',null,'Players'),h('div',null,Wd.players.length.toLocaleString('en-GB')),h('div',null,'Clubs'),h('div',null,(Wd.clubs||[]).length.toLocaleString('en-GB')),
       h('div',null,'Reload save'),h('div',null,S.handle?'One click, if your browser allows it (not inside Program Files: then it opens the file box)':'Opens the file box to pick your latest save'),
-      h('div',null,'Regens'),h('div',null,Wd.regens&&Wd.regens.ok?'On ('+Wd.regens.count.toLocaleString('en-GB')+' regens)':'Off: add the Data files in the Regens tab')),
+      h('div',null,'Regens'),h('div',null,Wd.regens&&Wd.regens.ok?'On ('+Wd.regens.count.toLocaleString('en-GB')+' regens)':S.world&&S.world.rgAuto==='busy'?'Working it out…':'Off: see the Regens tab')),
       h('p',{class:'small mute'},'This tool only reads your files. It never changes anything in your game folder, and nothing is uploaded.')));}
 function renderAbout(root){
   const B=(...k)=>h('b',null,...k),li=(...k)=>h('li',null,...k),P=(...k)=>h('p',null,...k);
@@ -2170,7 +2184,7 @@ function renderAbout(root){
         li(B('Drop your .sav file'),' anywhere on the page, straight from the game folder (usually ',h('code',null,'C:\\Program Files (x86)\\Championship Manager 01-02'),'), or click the box on the start screen to choose it.'),
         li('Go to ',B('Assistant Manager'),' and type your club. The tool remembers it and shows recently used clubs as buttons.'),
         li('After you advance time and save again in the game, click ',B('Reload save'),' in the header, or just drop the save on the page again. Your club, tab, filters and shortlist are kept. If your game is in Program Files, Chrome does not let a web page re-open a file there by itself, so Reload save opens the file box (usually already in the game folder) and you pick the save: two clicks. If your game is somewhere else, Reload save re-reads it in one click.'),
-        li('For the ',B('Regens'),' tab, add four files from the game\'s Data folder once (the tab tells you which).'))),
+        li('The ',B('Regens'),' tab works from the save on its own for the database built into the tool. For any other database it asks for four files from the game\'s Data folder once.'))),
     sec('The numbers: what they mean',
       P(B('Rating'),' is the tool\'s main score, and it comes from the match engine in cm0102.exe. At kick-off the engine rebuilds each player\'s attributes from his hidden values and CA, then builds 63 action ratings (shooting, passing, crossing, heading, dribbling, tackling, duels, goalkeeping and set pieces). Some attributes count squared, so an 18 is worth much more than a 14. It then takes off a penalty for the position he plays. The tool does the same, groups the actions and weights the groups for each kind of position. Each position weights the action groups by how often the engine involves that position in each kind of event (its share of the shots, headers, passes, crosses, dribbles, players beaten, times found in space, tackles, interceptions and clearances in the match commentary of about 2,400 of the game\'s own AI matches), the same idea as the 97/98 tool. So a striker\'s Rating is mostly shooting (Finishing first), getting free (Off the Ball), dribbling and heading; a centre-back\'s is mostly tackling, defensive reading, heading and duels. The weights are fixed and nothing is read from your save\'s match history. Scale: like 97/98, 100% = a perfect player who shows 20 in every attribute with CA 200, and 0% = a player with the lowest possible values. The engine stops counting each area once a player is well above the game\'s average, and a perfect player reaches that limit everywhere, so nobody can go over 100%. The order of players is exactly the engine\'s. Keepers have their own mix of engine actions (see Goalkeepers below; the best keepers are in the 90s), so compare keepers with keepers.'),
       P(B('Potential Rating'),' is the same score with his PA in place of his CA.'),
@@ -2208,14 +2222,14 @@ function renderAbout(root){
       P(B('How sure is this?'),' Which attributes count for each job comes from the game\'s code. How they are shared out (75/15/10 and so on) is my judgement. I could not find where the game reads a scout\'s judging, so the Scout score is the least certain. Motivating, Man Management and Discipline are shown but not scored: I found no training, growth or injury use for them.')),
     sec('Regens tab',
       P(B('What a regen is.'),' A player the game created during your career to replace one who left (usually a retirement). He gets a new name, date of birth and attributes.'),
-      P(B('What the tool does.'),' It finds every regen in your save and shows the player he replaced, with his club, CA and PA in the starting database, so you can hunt for the regens of great players. It needs staff.dat, first_names.dat, second_names.dat and common_names.dat from the game\'s Data folder, added once.'),
+      P(B('What the tool does.'),' It finds every regen in your save and shows the player he replaced, with his club, CA and PA in the starting database, so you can hunt for the regens of great players. It works from your save alone: the starting database is built into the tool and recognised from the save. If your save began from a database the tool does not have yet, the tab asks once for staff.dat, first_names.dat, second_names.dat and common_names.dat from the game\'s Data folder.'),
       P(B('How it finds them.'),' The game writes a regen into the replaced player\'s own row of its player list and gives him that player\'s nationality. The tool lines your save up with the starting database and reads who held each row.'),
       h('ul',null,
         li(B('Replaced player / Regen.'),' The amber block is the replaced player as he was in the starting database. The green block is the regen now.'),
         li(B('Match.'),' Matched = the nationality agrees, as the game sets it. Matched, nation differs = same row but a different nationality. Not traced yet = he replaced an earlier regen who has since left.'),
         li(B('Via and career history.'),' Each save you load is remembered for that career, so a regen of a regen is traced back to the original player, with the earlier regens listed under Via. Load a save about once a season. An optional .gpf2 snapshot from Generated Players Finder can be added.')),
       P(B('Limits.')),
-      h('ul',null,li('The Data files must come from the same game as the save, or the tab switches itself off rather than guess.'),li('CA, PA and club are the replaced player\'s values in the starting database, not when he left.'))),
+      h('ul',null,li('If the starting database does not match the save, the tab switches itself off rather than guess.'),li('CA, PA and club are the replaced player\'s values in the starting database, not when he left.'))),
     sec('Assistant Manager tab',
       P('Choose your club, then set your formation. Sections run in this order:'),
       h('ol',null,
@@ -2254,12 +2268,12 @@ function renderAbout(root){
         ['Chrome says it can\'t open the game folder because it holds system files','Drop the .sav file on the page, or click the box on the start screen (that file box works in Program Files).'],
         ['Reload save opens a file box','That is normal when your game is in Program Files: Chrome will not let a web page re-open files there by itself. Pick the save and the tool keeps your club, filters and shortlist. Moving the game folder somewhere else (for example C:\\Games) makes Reload save a single click; the game runs fine from anywhere.'],
         ['My save will not load','Check it is a .sav from CM 01/02 (3.9.68, with or without Nick\'s patcher).'],
-        ['Regens tab asks for files','Add staff.dat, first_names.dat, second_names.dat and common_names.dat from the game\'s Data folder. They are kept in your browser.'],
+        ['Regens tab asks for files','Your save began from a database the tool does not have built in yet. Add staff.dat, first_names.dat, second_names.dat and common_names.dat from the game\'s Data folder once. They are kept in your browser.'],
         ['Interested shows nothing or looks old','Open Player Search in the game and save, then load the save again. The game keeps its search list in the save.'],
         ['Your club is wrong or empty','Type it in Your club (Assistant Manager or Scout), or pick it from Recent clubs.'],
         ['Settings seem odd','Settings > Default Engine Ratings > Restore, then Reset all to defaults.']]),
       h('details',{class:'fold'},h('summary',null,'Which files does it need?'),
-        h('p',{class:'small'},'Just your .sav file. The Regens tab also needs four files from the game\'s Data folder, added once:'),
+        h('p',{class:'small'},'Just your .sav file. Only if your save began from a database the tool does not have built in, the Regens tab also asks for four files from the game\'s Data folder, once:'),
         h('pre',{class:'dirlist'},'Championship Manager 01-02\\YourSave.sav\nChampionship Manager 01-02\\Data\\staff.dat\nChampionship Manager 01-02\\Data\\first_names.dat\nChampionship Manager 01-02\\Data\\second_names.dat\nChampionship Manager 01-02\\Data\\common_names.dat'))),
     sec('About',
       P(B('Version '+TOOL_VERSION),' (December 2026). The first CM 01/02 version, built from the CM 97/98 tool.'),
@@ -2769,7 +2783,7 @@ const RG_COLS=['star','rg_of','rg_via','rg_conf','rg_born','rg_oca','rg_opa','na
 async function runRegens(got){const W=S.world;
   const rd=async f=>new Uint8Array(await f.arrayBuffer());
   const st=await W.sv.read('staff.dat'),pl=await W.sv.read('player.dat');
-  const r=RG.compute(st,W.names,{staff:await rd(got.staff),first:await rd(got.first),second:await rd(got.second),common:await rd(got.common)},pl);
+  const r=RG.compute(st,W.names,got.pack?{pack:got.pack}:{staff:await rd(got.staff),first:await rd(got.first),second:await rd(got.second),common:await rd(got.common)},pl);
   const ok=r.matched>=r.total*0.5;
   for(const p of W.players){p.regen=ok&&r.regen.has(p.si);p.regenOf=p.regen?r.of.get(p.si)||null:null;}
   // a regen whose row lies past the end of the starting player list did not replace anyone: the game added a new player
@@ -2779,7 +2793,7 @@ async function runRegens(got){const W=S.world;
   // the game added a new player (a batch of young free agents when a new game starts, a few more during the season). Not a regen.
   let nNew=0;if(ok){let mx=0;for(const p of W.players)if(!p.regen&&p.pid>mx)mx=p.pid;
     for(const p of W.players)if(p.regen&&p.pid>mx&&(!p.regenOf||(p.regenOf.conf==='chain'&&!(p.regenOf.via&&p.regenOf.via.length)))){p.regen=false;p.regenOf=null;p.newPlayer=true;nNew++;}}
-  W.regens={history:W.regens&&W.regens.history,ok,matched:r.matched,total:r.total,count:ok?W.players.filter(p=>p.regen).length:0,newPlayers:nNew};
+  W.regens={history:W.regens&&W.regens.history,source:got.pack?'builtin':'files',ok,matched:r.matched,total:r.total,count:ok?W.players.filter(p=>p.regen).length:0,newPlayers:nNew};
   return W.regens;}
 // the four Data files can be chosen in one go, one at a time, or dropped on the page; what is still missing is listed
 const RG_PENDING={};
@@ -2792,7 +2806,20 @@ async function loadRegenFiles(files,info){
   try{info&&info.replaceChildren(h('div',null,'Comparing your save with the starting database…'));await new Promise(r=>setTimeout(r,20));
     const R=await runRegens(got);for(const k in RG_PENDING)delete RG_PENDING[k];if(R.ok)idb.set('regendb',got).catch(()=>{});S.page=0;render();}
   catch(e){console.error(e);for(const k in RG_PENDING)delete RG_PENDING[k];info&&info.replaceChildren(h('div',{style:'color:var(--bad)'},'Could not read the Data files. '+(e.message||e)));}}
-async function regensAuto(){try{const got=await idb.get('regendb');if(!got||!S.world)return;await runRegens(got);if(S.tab==='regens'||S.tab==='scout')render();}catch(e){/* files moved or permission gone: ask again in the tab */}}
+/* Starting databases built into the tool, so regens work from the save alone. A save keeps its starting database's name tables and adds a
+   few names at the end, so the name-table sizes say which database a save began from. Each file (regendb/<first>-<second>-<common>.bin.gz,
+   next to the tool) holds every starting player in database order: name numbers, birth date, nation, CA, PA and positions. */
+const RG_BUILTIN=[{key:'44281-104395-13256',f:44281,s:104395,c:13256}];
+async function builtInPack(W){const nf=W.names.first.length,ns=W.names.second.length,nc=W.names.common.length;
+  const m=RG_BUILTIN.find(d=>nf>=d.f&&ns>=d.s&&nc>=d.c&&nf-d.f<500&&ns-d.s<500&&nc-d.c<500);if(!m)return null;
+  let buf=null;try{buf=await idb.get('rgpack:'+m.key);}catch(e){}
+  if(!buf){const r=await fetch('regendb/'+m.key+'.bin.gz');if(!r.ok)return null;buf=await r.arrayBuffer();idb.set('rgpack:'+m.key,buf).catch(()=>{});}
+  return RG.readPack(buf);}
+async function regensAuto(){const W=S.world;if(!W)return;W.rgAuto='busy';
+  try{const got=await idb.get('regendb');if(got){const R=await runRegens(got);if(R.ok){W.rgAuto='done';if(S.tab==='regens'||S.tab==='scout')render();return;}}}catch(e){/* files moved or permission gone */}
+  try{const pack=await builtInPack(W);if(pack&&S.world===W){const R=await runRegens({pack});W.rgAuto=R.ok?'done':'nomatch';}else W.rgAuto='none';}
+  catch(e){console.error('built-in regens',e);W.rgAuto='none';}
+  if(S.world===W&&(S.tab==='regens'||S.tab==='scout'))render();}
 let rgBox=null,rgCount=null;const RG_INFO={el:null};
 const RG_GROUPS=[{label:'Replaced player',tip:'The player the regen replaced, as he was in the starting database',ids:['rg_of','rg_via','rg_conf','rg_born','rg_oca','rg_opa']},
   {label:'Regen',tip:'The player now in your save',ids:['name','age','club','nation','pos','ca','pa','rating','best','potrating','value','wage','joined']}];
@@ -2801,11 +2828,13 @@ function renderRegens(root){
   const info=h('div',{class:'small',style:'margin-top:8px'});
   const fileIn=h('input',{type:'file',multiple:true,style:'display:none',onchange:e=>{const fs=[...e.target.files];e.target.value='';fs.length&&loadRegenFiles(fs,info);}});RG_INFO.el=info;
   const pickBox=h('div',{class:'panel'},h('h3',null,'Regens'),
-    h('p',null,'A regen is a player the game created during your career. To find them, the tool compares your save with the game\'s starting database in the Data folder.'),
-    R&&!R.ok?h('p',{style:'color:var(--bad)'},'These Data files do not match this save: only '+R.matched.toLocaleString('en-GB')+' of '+R.total.toLocaleString('en-GB')+' people were found. Use the Data folder of the game this save comes from.'):null,
+    h('p',null,'A regen is a player the game created during your career. To find them, the tool compares your save with the game\'s starting database.'),
+    W.rgAuto==='busy'?h('p',null,h('b',null,'Finding regens in your save…'),' This takes a few seconds the first time.'):
+    h('p',null,W.rgAuto==='nomatch'?'Your save does not match the starting database built into the tool. ':'The starting database your save began from is not built into the tool yet. ','You can still use the regen finder by choosing the files below from your game\'s Data folder.'),
+    R&&!R.ok&&R.source==='files'?h('p',{style:'color:var(--bad)'},'These Data files do not match this save: only '+R.matched.toLocaleString('en-GB')+' of '+R.total.toLocaleString('en-GB')+' people were found. Use the Data folder of the game this save comes from.'):null,
     h('p',null,'Choose these four files from ',h('code',null,'C:\\Program Files (x86)\\Championship Manager 01-02\\Data'),' (hold Ctrl, or Cmd on a Mac, and click each; or pick them one at a time; or drop them on this page): ',h('b',null,'staff.dat, first_names.dat, second_names.dat, common_names.dat'),'. The tool remembers them for next time.'),
     h('button',{class:'b p',onclick:()=>fileIn.click()},'Choose Data files…'),fileIn,info);
-  if(!R||!R.ok){root.append(pickBox);return;}
+  if(!R||!R.ok){if(W.rgAuto==='busy'){root.append(h('div',{class:'panel'},h('h3',null,'Regens'),h('p',null,h('b',null,'Finding regens in your save…'),' This takes a few seconds the first time.')));return;}root.append(pickBox);return;}
   if(!S.rg)S.rg={conf:'',q:'',nation:'',pos:'',ageMin:'',ageMax:'',caMin:'',caMax:'',paMin:'',paMax:'',valMin:'',valMax:'',potMin:''};
   const f=S.rg;const list=W.players.filter(p=>p.regen);
   const nations=[...new Set(list.map(p=>p.nation).filter(Boolean))].sort();
@@ -2816,7 +2845,7 @@ function renderRegens(root){
   root.append(h('div',{class:'panel'},
     h('div',{class:'row',style:'justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap'},
       h('div',null,rgCount,h('div',{class:'small mute',style:'margin-top:4px;max-width:780px'},R.count.toLocaleString('en-GB')+' regens in this save: when a player retires, the game creates a new young player in his place. Regen of = the player he replaced.'+(R.newPlayers?' Not counted: '+R.newPlayers.toLocaleString('en-GB')+' new players the game added without replacing anyone (young free agents made when a new game starts, and a few during the season). They are not regens, so they are left out here and from the Is regen filter.':'')+' The game writes a regen into the replaced player\'s own row of its player list and gives him that player\'s nationality (and PA, when the database set one); his name and attributes are new. If that row was held by an earlier regen, the tool follows the row back through its career history (Via column) to the original player. The history grows each time you load a save of this career, so load one about once a season.'+(R.history?' This career: '+R.history.loads+' save'+(R.history.loads===1?'':'s')+' recorded'+(R.history.seeded?', plus your .gpf2 snapshot':'')+'.':'')+' '+['likely','uncertain','chain'].map(k=>list.filter(p=>(p.regenOf?p.regenOf.conf:'chain')===k).length.toLocaleString('en-GB')+' '+({likely:'matched',uncertain:'matched with a different nationality',chain:'replaced an earlier regen the history has not seen yet'})[k]).join(', ')+'. Click a column heading to sort.')),
-      h('div',{class:'row'},h('button',{class:'b',onclick:()=>{S.rg=null;S.page=0;render();}},'Reset'),h('button',{class:'b',onclick:()=>fileIn.click()},'Change Data files…'),fileIn,h('button',{class:'b',title:'Optional: the snapshot file your Generated Players Finder made (e.g. Hearts26.sav.gpf2). Adds earlier holders of each row to this career\'s history.',onclick:()=>gIn.click()},'Add .gpf2 snapshot…'),gIn,h('button',{class:'b p',onclick:()=>exportCsvCols(regRows(),RG_COLS,'cm0102_regens.csv')},'Export CSV'))),
+      h('div',{class:'row'},h('button',{class:'b',onclick:()=>{S.rg=null;S.page=0;render();}},'Reset'),R.source==='files'?h('button',{class:'b',onclick:()=>fileIn.click()},'Change Data files…'):null,fileIn,h('button',{class:'b',title:'Optional: the snapshot file your Generated Players Finder made (e.g. Hearts26.sav.gpf2). Adds earlier holders of each row to this career\'s history.',onclick:()=>gIn.click()},'Add .gpf2 snapshot…'),gIn,h('button',{class:'b p',onclick:()=>exportCsvCols(regRows(),RG_COLS,'cm0102_regens.csv')},'Export CSV'))),
     h('div',{class:'ctl',style:'margin-top:8px'},
       h('label',{class:'f'},'Search',h('input',{type:'text',value:f.q,placeholder:'Regen, replaced player or club…',oninput:e=>{f.q=e.target.value;S.page=0;refreshRegens();}})),
       h('label',{class:'f'},'Nation',selectOf(nations,f.nation,v=>{f.nation=v;S.page=0;refreshRegens();})),
