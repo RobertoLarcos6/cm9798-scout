@@ -2218,7 +2218,7 @@ function renderAbout(root){
         ['Physio','How quickly injured players recover. The game only looks at your best physio.','Physiotherapy','1 good one. A second adds nothing.'],
         ['Scouts','I could not find anywhere the game uses their judging.','Probably Judging Ability and Judging Potential','Few. This tool already shows every player\'s real and hidden attributes.']]),
       P(B('Goalkeeping coach: '),'not essential. Coaching Goalkeepers only helps Goalkeeping training, and Intensive goalkeeping training improves keepers even with weak coaches. ',B('Not used'),' for training, growth or injuries: Motivating, Man Management and Discipline. ',B('Where to spend: '),'coaches first, then your assistant, then one good physio.'),
-      P(B('Best suited to'),' is the job he scores highest in. ',B('Job to fill'),' scores, sorts and compares everyone for the job you pick. ',B('Work permit'),' is for Your club: British and Irish clubs need one for staff who are not nationals of their country or EU nationals. The game refuses anyone with no caps for his country and no national-team job; otherwise a world reputation over 160 is enough. ',B('Upgrade'),' is how many points better he is than your weakest person in that job (for physios, your best one, as only the best counts), so a plus means signing him really improves your staff. The line above the table shows who you have to beat. ',B('Interested'),' is the game\'s own check for staff, worked out for Your club, the same way as for players.'),
+      P(B('Best suited to'),' is the job he scores highest in. ',B('Job to fill'),' scores, sorts and compares everyone for the job you pick. ',B('Work permit'),' is for Your club: British and Irish clubs need one for staff who are not nationals of their country or EU nationals. The game refuses anyone with no caps for his country and no national-team job; otherwise a world reputation over 160 is enough. ',B('Upgrade'),' is how many points better he is than your weakest person in that job (for physios, your best one, as only the best counts), so a plus means signing him really improves your staff. The line above the table shows who you have to beat. ',B('Interested'),' is the game\'s own check for staff, worked out for Your club. The game checks it for the job you offer, so with a Job to fill picked it shows whether he would take that job: Yes (he always accepts), Maybe (the game rolls a dice when you offer) or No. ',B('Would take'),' lists every job he would accept (? = maybe). Physios only take physio jobs, and well-known managers only take a manager\'s job.'),
       P(B('How sure is this?'),' Which attributes count for each job comes from the game\'s code. How they are shared out (75/15/10 and so on) is my judgement. I could not find where the game reads a scout\'s judging, so the Scout score is the least certain. Motivating, Man Management and Discipline are shown but not scored: I found no training, growth or injury use for them.')),
     sec('Regens tab',
       P(B('What a regen is.'),' A player the game created during your career to replace one who left (usually a retirement). He gets a new name, date of birth and attributes.'),
@@ -2949,12 +2949,19 @@ function staffName(s){const W=S.world;const X=W.ix;const r=X.staffNames?X.staffN
 async function staffInterested(cid,onDone){if(STF.intClub===cid&&STF.int)return STF.int;if(STF.busy)return null;STF.busy=true;
   const X=S.world.ix,T=X.club(cid),m=new Map(),L=staffList();let i=0;
   await new Promise(res=>{const step=()=>{const t0=performance.now();
-    for(;i<L.length&&performance.now()-t0<30;i++){const p=L[i],s=p.s;if(p.clubId===cid){m.set(p.id,null);continue;}
-      if(s.np.worldRep>T.rep+5000){m.set(p.id,false);continue;}
+    for(;i<L.length&&performance.now()-t0<40;i++){const p=L[i],s=p.s;if(p.clubId===cid){m.set(p.id,null);continue;}
+      if(s.np.worldRep>T.rep+5000){m.set(p.id,{own:false,j:{}});continue;}
       const job=s.clubId>=0?s.job:(s.natTeamId>=0&&s.natJob!==11?s.natJob:s.job);
-      let v=null;try{v=SINT.score(X,s,T,job,1);}catch(e){}m.set(p.id,v!=null&&v>=3.15);}
+      const sc=jb=>{try{const v=SINT.score(X,s,T,jb,1);return v==null?0:v;}catch(e){return 0;}};
+      const r={own:sc(job)>=3.15,j:{}};for(const jb of [8,6,10,9])r.j[jb]=sc(jb);m.set(p.id,r);}
     if(i<L.length)setTimeout(step,0);else res();};step();});
   STF.int=m;STF.intClub=cid;STF.busy=false;if(onDone)onDone();return m;}
+// a contract offer for a job (0x840682) calls the same check with that job and accepts at 3.15 minus a random 0 to 1.9:
+// Yes = 3.15 or more (always accepts), Maybe = 1.25 to 3.15 (a dice roll), No = under 1.25. Physios only take physio jobs, only physios
+// and people without a job take physio jobs, and well-known managers refuse anything but a manager's job.
+const ST_JOBNUM={coach:8,gk:8,asst:6,physio:10,scout:9};
+function staffWill(p,jobKey){const r=STF.int&&STF.int.get(p.id);if(!r)return null;if(!jobKey)return r.own?'yes':'no';const v=r.j[ST_JOBNUM[jobKey]];if(v==null)return null;return v>=3.15?'yes':v>=1.25?'maybe':'no';}
+function staffTakes(p){const r=STF.int&&STF.int.get(p.id);if(!r)return null;const out=[];for(const [jb,l] of [[8,'Coach'],[6,'Assistant'],[10,'Physio'],[9,'Scout']]){const v=r.j[jb];if(v>=3.15)out.push(l);else if(v>=1.25)out.push(l+'?');}return out;}
 // your weakest person in that job (your best for physios, as only the best physio counts)
 function staffBench(cid){const L=staffList().filter(p=>p.clubId===cid);const b={};
   for(const j of ST_JOBS){const mine=L.filter(p=>j.jobs.includes(p.job));if(!mine.length){b[j.k]=null;continue;}
@@ -2977,7 +2984,7 @@ async function renderStaff(root){const W=S.world;
     if(f.cur&&String(p.clubId<0?'free':p.job)!==f.cur)return false;
     if(num(f.ageMax)!=null&&(p.age==null||p.age>num(f.ageMax)))return false;if(num(f.wageMax)!=null&&p.wage>num(f.wageMax))return false;
     if(f.free&&p.clubId>=0)return false;if(cid!=null&&p.clubId===cid&&(f.interested||f.upg))return false;
-    if(f.interested&&(!intOk||STF.int.get(p.id)!==true))return false;
+    if(f.interested&&(!intOk||staffWill(p,f.suit)!=='yes'))return false;
     if(f.upg){const u=upg(p);if(u==null||u<=0)return false;}if(f.permit&&staffPermit(p,cid)==='no')return false;return true;});
   const COLS=[{id:'name',t:'Name',get:p=>p.name},{id:'age',t:'Age',get:p=>p.age==null?-1:p.age,num:true},{id:'nation',t:'Nation',get:p=>p.nation},
     {id:'club',t:'Club',get:p=>p.club||'~'},{id:'job',t:'Job now',get:p=>p.jobL,tip:'His job at his club now (Free agent = no club)'},
@@ -2985,7 +2992,8 @@ async function renderStaff(root){const W=S.world;
     .concat(ST_JOBS.map(j=>({id:'r_'+j.k,t:j.l,get:p=>p.r[j.k],num:true,tip:j.tip,job:j.k})))
     .concat([{id:'upg',t:'Upgrade',get:p=>{const u=upg(p);return u==null?-999:u;},num:true,tip:'How many points better he is than your weakest '+(f.suit?'':'person in the job he is best suited to')+' (for physios, your best one, since only the best counts). Plus = a real improvement.'},
       {id:'wp',t:'Work permit',get:p=>({none:2,yes:1,no:0})[staffPermit(p,cid)]??-1,num:true,tip:'At Your club: Not needed (not a British or Irish club, or he is a national of its country, or an EU national), Yes (the game would grant one) or No. For staff the game refuses anyone with no caps for his country and no national-team job; otherwise world reputation over 160 is enough.'},
-      {id:'int',t:'Interested',get:p=>!intOk?0:STF.int.get(p.id)===true?1:0,num:true,tip:'Would he be interested in joining your club? The game\'s own check for staff, worked out for Your club.'}])
+      {id:'int',t:'Interested',get:p=>({yes:2,maybe:1,no:0})[staffWill(p,f.suit)]??-1,num:true,tip:'Would he join Your club? With a Job to fill: in that job (Yes = always accepts, Maybe = the game rolls a dice, No = refuses). Without one: in the job he has now, as the game\'s own staff search shows it.'},
+      {id:'takes',t:'Would take',get:p=>{const t=staffTakes(p);return t?t.filter(x=>!x.endsWith('?')).length*10+t.length:-1;},num:true,tip:'The jobs he would accept at Your club. A ? means maybe: the game rolls a dice when you offer.'}])
     .concat(ST_ATTR.map(([k,s,l])=>({id:'a_'+k,t:s,get:p=>p.a[k],num:true,tip:l+' (1 to 20, as the game shows it)'})))
     .concat([{id:'wage',t:'Wage',get:p=>p.wage||0,num:true},{id:'end',t:'Contract',get:p=>p.endY||0,num:true}]);
   const col=COLS.find(c=>c.id===STF.sort.id)||COLS[5];
@@ -3005,19 +3013,20 @@ async function renderStaff(root){const W=S.world;
       h('label',{class:'f'},'Age max',tin('ageMax','',56)),h('label',{class:'f'},'Wage max (£/wk)',tin('wageMax','',80)),
       h('button',{class:'b',onclick:()=>{Object.assign(f,{name:'',nation:'',suit:'',cur:'',ageMax:'',wageMax:'',interested:false,free:false,upg:false,permit:false});go();}},'Reset filters')),
     h('div',{class:'chips',style:'margin-top:8px'},
-      chip('interested',cid==null?'Interested in joining (set Your club)':(intOk?'Interested in joining':'Interested in joining (working it out…)'),'Only staff who would be interested in joining Your club, by the game\'s own check',cid==null||!intOk),
+      chip('interested',cid==null?'Interested in joining (set Your club)':(intOk?(f.suit?'Would take the job':'Interested in joining'):'Interested in joining (working it out…)'),'Only staff who would join Your club: in the Job to fill if you picked one, otherwise in the job they have now (the game\'s own check)',cid==null||!intOk),
       chip('upg','Upgrades only','Only staff better than your weakest in that job',cid==null),chip('free','Free agents only','Only staff without a club: no fee, no compensation'),chip('permit','Would get work permit','Hide staff who would be refused a work permit at Your club',cid==null)),
     bench?h('div',{class:'small',style:'margin-top:8px'},h('b',null,'Your staff to beat: '),benchTxt):null);
   const head=h('tr',null,COLS.map(c=>h('th',{class:c.num?'c':'',title:c.tip||'',onclick:()=>{if(STF.sort.id===c.id)STF.sort.dir*=-1;else STF.sort={id:c.id,dir:c.num?-1:1};render();}},c.t+(STF.sort.id===c.id?(STF.sort.dir>0?' ▲':' ▼'):''))));
   const cls=v=>v>=75?'fg':v>=55?'fo':'fr';
-  const body=slice.map(p=>{const u=upg(p);const iv=intOk?STF.int.get(p.id):undefined;
+  const body=slice.map(p=>{const u=upg(p);const iv=intOk?staffWill(p,f.suit):undefined;
     return h('tr',{style:p.clubId===cid&&cid!=null?'background:rgba(80,140,255,.08)':''},
       h('td',null,p.name),h('td',{class:'c'},p.age==null?'':p.age),h('td',null,p.nation),h('td',null,p.club||h('span',{class:'mute'},'none')),h('td',null,p.jobL),
       h('td',null,h('span',{class:'tag'},ST_JOBS.find(j=>j.k===(f.suit||p.best)).l),' ',h('b',{class:cls(f.suit?p.r[f.suit]:p.bestR)},(f.suit?p.r[f.suit]:p.bestR)+'%')),
       ST_JOBS.map(j=>h('td',{class:'c '+cls(p.r[j.k])},p.r[j.k]+'%')),
       h('td',{class:'c'},u==null?h('span',{class:'mute'},p.clubId===cid&&cid!=null?'yours':'N/A'):h('b',{style:'color:var('+(u>0?'--good':'--bad')+')'},(u>0?'+':'')+u)),
       (()=>{const w=staffPermit(p,cid);return h('td',{class:'c'},w==null?'':w==='none'?h('span',{class:'mute'},'Not needed'):w==='yes'?h('span',{class:'tag good'},'Yes'):h('span',{class:'tag bad'},'No'));})(),
-      h('td',{class:'c'},iv===true?h('span',{class:'tag good'},'Yes'):iv===false?h('span',{class:'mute'},'No'):h('span',{class:'mute'},'–')),
+      h('td',{class:'c'},iv==='yes'?h('span',{class:'tag good'},'Yes'):iv==='maybe'?h('span',{class:'tag'},'Maybe'):iv==='no'?h('span',{class:'mute'},'No'):h('span',{class:'mute'},'–')),
+      h('td',null,(()=>{const t=staffTakes(p);if(!t)return '';if(!t.length)return h('span',{class:'mute'},'none');return t.join(', ');})()),
       ST_ATTR.map(([k])=>h('td',{class:'c'},p.a[k])),h('td',{class:'c'},wageStr(p.wage)),h('td',{class:'c'},p.endY||''));});
   const pager=h('div',{class:'row',style:'align-items:center;gap:10px;margin:6px 0'},
     h('button',{class:'b',disabled:STF.page<=0,onclick:()=>{STF.page--;render();}},'‹ Prev'),
