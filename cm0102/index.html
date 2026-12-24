@@ -465,6 +465,7 @@ table.fz2 td.num,table.fz2 th.num{text-align:center}
 .lo-bar{height:6px;border-radius:3px;background:rgba(179,18,27,.15);overflow:hidden;margin-bottom:10px}.lo-bar i{display:block;height:100%;width:35%;background:#b3121b;border-radius:3px;animation:lobar 1.3s ease-in-out infinite}
 @keyframes lobar{0%{margin-left:-35%}100%{margin-left:100%}}.lo-time{margin-top:6px;color:var(--mute)}
 .loadov.ok .lo-spin{animation:none;border-color:#1f8a3a}.loadov.ok .lo-title{color:#1f8a3a}.loadov.ok .lo-bar,.loadov.bad .lo-bar{display:none}.loadov.bad .lo-spin{animation:none;border-color:#b3121b}
+.doc .t td{white-space:normal;vertical-align:top}.doc .t{table-layout:auto;width:100%}
 </style></head>
 
 <body><div id="top"><header id="hdr"></header><nav id="tabs"></nav></div><main id="view"></main>
@@ -2196,6 +2197,13 @@ function renderAbout(root){
         ['Assistant','Coaching Outfield Players 80% and Working With Youngsters 20%: he counts as one of your coaches for how much players grow. His Judging Ability only decides whether he sends you training reports and speaks up during matches, so it is not scored.'],
         ['Physio','Physiotherapy: the game uses it for injury recovery. Only your best physio counts.'],
         ['Scout','Judging Ability and Judging Potential, half each.']]),
+      h('h4',{style:'margin:14px 0 6px'},'How the game uses staff (from the game\'s code)'),
+      tbl(['Staff','What they do in the game','Attributes the game uses','How many you need'],[
+        ['Coaches','Weekly training in each area they are ticked for, and how much players grow over time. The biggest impact of all your staff.','Coaching Outfield Players (every outfield training area and growth), Working With Youngsters (growth of under-23s), Tactics (Tactics training only), Coaching Goalkeepers (Goalkeeping training only)','Up to 5. Quality beats numbers: an empty coach place copies your last coach, so only add one who is better than the coaches you have.'],
+        ['Assistant manager','Counts as one more coach for how much players grow. His Judging Ability only decides how often he sends you training reports and messages during matches.','Coaching Outfield Players, Working With Youngsters','1'],
+        ['Physio','How quickly injured players recover. The game only looks at your best physio.','Physiotherapy','1 good one. A second adds nothing.'],
+        ['Scouts','I could not find anywhere the game uses their judging.','Probably Judging Ability and Judging Potential','Few. This tool already shows every player\'s real and hidden attributes.']]),
+      P(B('Goalkeeping coach: '),'not essential. Coaching Goalkeepers only helps Goalkeeping training, and Intensive goalkeeping training improves keepers even with weak coaches. ',B('Not used'),' for training, growth or injuries: Motivating, Man Management and Discipline. ',B('Where to spend: '),'coaches first, then your assistant, then one good physio.'),
       P(B('Best suited to'),' is the job he scores highest in. ',B('Upgrade'),' is how many points better he is than your weakest person in that job (for physios, your best one, as only the best counts), so a plus means signing him really improves your staff. The line above the table shows who you have to beat. ',B('Interested'),' is the game\'s own check for staff, worked out for Your club, the same way as for players.'),
       P(B('How sure is this?'),' Which attributes count for each job comes from the game\'s code. How they are shared out (75/15/10 and so on) is my judgement. I could not find where the game reads a scout\'s judging, so the Scout score is the least certain. Motivating, Man Management and Discipline are shown but not scored: I found no training, growth or injury use for them.')),
     sec('Regens tab',
