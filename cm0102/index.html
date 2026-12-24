@@ -1374,8 +1374,13 @@ const RG=(()=>{
     const saveP=i=>{if(!pdv)return null;const pid=sdv.getInt32(i*SV+0x61,true);const q=pid*70;if(pid<0||q+70>savePl.length)return null;const pos=[];for(let t=0;t<12;t++)pos.push(pdv.getInt8(q+0x0f+t));return {pa:pdv.getInt16(q+7,true),pos};};
     const dv=new DataView(db.staff.buffer,db.staff.byteOffset,db.staff.byteLength);
     const dF=nameList(db.first),dS=nameList(db.second),dC=nameList(db.common);
-    let nDB=0;while((nDB+1)*DB<=db.staff.length&&dv.getInt32(nDB*DB,true)===nDB)nDB++;
-    if(nDB<1000)throw new Error('This does not look like the staff.dat from the CM 01/02 Data folder.');
+    // every 157-byte record is one person. Do not require the ids to run 0, 1, 2... without a gap (some database updates may not), only
+    // that the file is made of such records and their name numbers point into the name files.
+    // people come first in staff.dat, one 157-byte record each with its id at +0 (0, 1, 2...), followed by other records. Read people while the
+    // ids keep increasing and the name numbers point into the name files (a database update with a gap in the ids still reads).
+    const nAll=Math.floor(db.staff.length/DB);let nDB=0,prevId=-1;
+    for(;nDB<nAll;nDB++){const o=nDB*DB,id=dv.getInt32(o,true),f=dv.getInt32(o+4,true),s2=dv.getInt32(o+8,true);if(id<=prevId||id>prevId+1000||f<0||f>=dF.length||s2<0||s2>=dS.length)break;prevId=id;}
+    if(nDB<1000)throw new Error('The staff.dat you chose does not look like a CM 01/02 staff.dat ('+db.staff.length.toLocaleString('en-GB')+' bytes, '+nDB+' people read). Use the four files from the Data folder of the game this save comes from, all from the same folder.');
     const g=(L,i)=>i>=0&&i<L.length?L[i]:'';
     const dName=new Array(nDB),dKey=new Map();
     for(let j=0;j<nDB;j++){const o=j*DB;const nm=g(dF,dv.getInt32(o+4,true))+'|'+g(dS,dv.getInt32(o+8,true))+'|'+g(dC,dv.getInt32(o+12,true));dName[j]=nm;
@@ -2049,6 +2054,7 @@ async function reloadSave(btn){const hd=S.handle;if(hd){try{let ok=hd.queryPermi
   window.addEventListener('drop',async e=>{if(!isFile(e))return;e.preventDefault();depth=0;ov().classList.remove('on');
     const it=e.dataTransfer.items&&e.dataTransfer.items[0];const hp=it&&it.getAsFileSystemHandle?it.getAsFileSystemHandle():null;const f=e.dataTransfer.files[0];
     let hd=null;try{hd=hp?await hp:null;}catch(err){hd=null;}const file=hd&&hd.kind==='file'?await hd.getFile():f;if(!file)return;
+    const all=[...e.dataTransfer.files];if(all.length&&all.every(x=>/\.dat$/i.test(x.name))){if(!S.world){alert('Load your save first, then add the Data files on the Regens tab.');return;}S.tab='regens';render();loadRegenFiles(all,RG_INFO.el);return;}
     if(!/\.sav$/i.test(file.name)){alert('That is not a CM 01/02 save (.sav) file.');return;}S.handle=hd&&hd.kind==='file'?hd:null;openSaveFile(file);});})();
 /* ---------- shell ---------- */
 const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -2499,25 +2505,29 @@ async function runRegens(got){const W=S.world;
     for(const p of W.players)if(p.regen&&p.pid>mx&&(!p.regenOf||(p.regenOf.conf==='chain'&&!(p.regenOf.via&&p.regenOf.via.length)))){p.regen=false;p.regenOf=null;p.newPlayer=true;nNew++;}}
   W.regens={history:W.regens&&W.regens.history,ok,matched:r.matched,total:r.total,count:ok?W.players.filter(p=>p.regen).length:0,newPlayers:nNew};
   return W.regens;}
+// the four Data files can be chosen in one go, one at a time, or dropped on the page; what is still missing is listed
+const RG_PENDING={};
 async function loadRegenFiles(files,info){
-  const got={};for(const f of files)for(const k in RG_NEED)if(f.name.toLowerCase()===RG_NEED[k])got[k]=f;
-  const miss=Object.keys(RG_NEED).filter(k=>!got[k]).map(k=>RG_NEED[k]);
-  if(miss.length){info&&info.replaceChildren(h('div',{style:'color:var(--bad)'},'Missing: '+miss.join(', ')+'. Choose all four files from the Data folder at once (hold Ctrl and click each).'));return;}
+  for(const f of files){const nm=(f.name||'').toLowerCase().trim();for(const k in RG_NEED)if(nm===RG_NEED[k]||nm===RG_NEED[k].replace('.dat',''))RG_PENDING[k]=f;}
+  const got={...RG_PENDING};const miss=Object.keys(RG_NEED).filter(k=>!got[k]).map(k=>RG_NEED[k]);
+  const have=Object.keys(RG_NEED).filter(k=>got[k]).map(k=>RG_NEED[k]);
+  if(miss.length){const other=[...files].map(f=>f.name).filter(n=>!Object.values(RG_NEED).includes(n.toLowerCase()));
+    info&&info.replaceChildren(h('div',{style:'color:var(--bad)'},(have.length?'Got '+have.join(', ')+'. ':'')+'Still needed: '+miss.join(', ')+'. Choose them too (you can pick them one at a time, or drop them on the page).'+(other.length?' Not used: '+other.join(', ')+'.':'')));return;}
   try{info&&info.replaceChildren(h('div',null,'Comparing your save with the starting database…'));await new Promise(r=>setTimeout(r,20));
-    const R=await runRegens(got);if(R.ok)idb.set('regendb',got).catch(()=>{});S.page=0;render();}
-  catch(e){console.error(e);info&&info.replaceChildren(h('div',{style:'color:var(--bad)'},'Could not read the Data files. '+(e.message||e)));}}
+    const R=await runRegens(got);for(const k in RG_PENDING)delete RG_PENDING[k];if(R.ok)idb.set('regendb',got).catch(()=>{});S.page=0;render();}
+  catch(e){console.error(e);for(const k in RG_PENDING)delete RG_PENDING[k];info&&info.replaceChildren(h('div',{style:'color:var(--bad)'},'Could not read the Data files. '+(e.message||e)));}}
 async function regensAuto(){try{const got=await idb.get('regendb');if(!got||!S.world)return;await runRegens(got);if(S.tab==='regens'||S.tab==='scout')render();}catch(e){/* files moved or permission gone: ask again in the tab */}}
-let rgBox=null,rgCount=null;
+let rgBox=null,rgCount=null;const RG_INFO={el:null};
 const RG_GROUPS=[{label:'Replaced player',tip:'The player the regen replaced, as he was in the starting database',ids:['rg_of','rg_via','rg_conf','rg_born','rg_oca','rg_opa']},
   {label:'Regen',tip:'The player now in your save',ids:['name','age','club','nation','pos','ca','pa','rating','best','potrating','value','wage','joined']}];
 function renderRegens(root){
   const W=S.world,R=W.regens;
   const info=h('div',{class:'small',style:'margin-top:8px'});
-  const fileIn=h('input',{type:'file',multiple:true,accept:'.dat',style:'display:none',onchange:e=>e.target.files.length&&loadRegenFiles(e.target.files,info)});
+  const fileIn=h('input',{type:'file',multiple:true,style:'display:none',onchange:e=>{const fs=[...e.target.files];e.target.value='';fs.length&&loadRegenFiles(fs,info);}});RG_INFO.el=info;
   const pickBox=h('div',{class:'panel'},h('h3',null,'Regens'),
     h('p',null,'A regen is a player the game created during your career. To find them, the tool compares your save with the game\'s starting database in the Data folder.'),
     R&&!R.ok?h('p',{style:'color:var(--bad)'},'These Data files do not match this save: only '+R.matched.toLocaleString('en-GB')+' of '+R.total.toLocaleString('en-GB')+' people were found. Use the Data folder of the game this save comes from.'):null,
-    h('p',null,'Choose these four files from ',h('code',null,'C:\\Program Files (x86)\\Championship Manager 01-02\\Data'),' (hold Ctrl and click each): ',h('b',null,'staff.dat, first_names.dat, second_names.dat, common_names.dat'),'. The tool remembers them for next time.'),
+    h('p',null,'Choose these four files from ',h('code',null,'C:\\Program Files (x86)\\Championship Manager 01-02\\Data'),' (hold Ctrl, or Cmd on a Mac, and click each; or pick them one at a time; or drop them on this page): ',h('b',null,'staff.dat, first_names.dat, second_names.dat, common_names.dat'),'. The tool remembers them for next time.'),
     h('button',{class:'b p',onclick:()=>fileIn.click()},'Choose Data files…'),fileIn,info);
   if(!R||!R.ok){root.append(pickBox);return;}
   if(!S.rg)S.rg={conf:'',q:'',nation:'',pos:'',ageMin:'',ageMax:'',caMin:'',caMax:'',paMin:'',paMax:'',valMin:'',valMax:'',potMin:''};
