@@ -2642,9 +2642,9 @@ const amPenTag=v=>{const n=Math.round(Math.abs(v||0));return h('span',{class:'ta
 const amGkPen=p=>{const g=p.pos.GK||0;return g>=15?0:Math.round(2*(20-g));};
 const amFitKey=(r,c)=>{const w=c===0||c===4;return r<=1?(w?'DW':'DC'):r===2?(w?'DW':'DM'):r===3?(w?'MW':'MC'):r===4?'AM':'FC';};
 const amOutShort=u=>u==='Injured'?'Inj':u==='Suspended'?'Sus':u==='International duty'?'Int':u==='Cup-tied'?'Cup':u==='Not in European squad'?'Not in European squad':'out';
-function amRoleTags(p,roles){if(!roles)return null;const out=[];
-  if(roles.cap[0]&&roles.cap[0].p===p)out.push(h('span',{class:'tag cap',style:'margin-left:6px',title:'The captain the game itself would pick'},'Captain'));
-  for(const [k,l] of SP_KIND)if(roles[k][0]&&roles[k][0].p===p)out.push(h('span',{class:'tag set',style:'margin-left:4px',title:'Best '+l.toLowerCase()+' taker in the squad ('+ATTR_NAME[k]+' '+screenVal(p,k)+')'},l));
+function amRoleTags(p,roles){if(!roles)return null;const out=[];const on=arr=>{const x=arr.find(x=>!roles.xi||roles.xi.has(x.p));return x&&x.p;};
+  if(on(roles.cap)===p)out.push(h('span',{class:'tag cap',style:'margin-left:6px',title:'Captain in this 11: the best of the 11 on the game\'s own captain pick'},'Captain'));
+  for(const [k,l] of SP_KIND)if(on(roles[k])===p)out.push(h('span',{class:'tag set',style:'margin-left:4px',title:'Best '+l.toLowerCase()+' taker in this 11 ('+ATTR_NAME[k]+' '+screenVal(p,k)+')'},l));
   return out.length?out:null;}
 function amPickBar(a,res){
   const compSel=h('select',{title:'Which match you are picking for. A cup leaves out players who are cup-tied (they played in it this season for another club). European competition also leaves out players not registered in your European squad (as the game\'s European squad filter shows).',onchange:e=>{a.comp=e.target.value;amSave();refreshSquad();}},
@@ -2670,7 +2670,7 @@ function refreshSquad(){
   const L=amLeague();const gkB=L&&L.ref&&L.ref.lines.Goalkeeper;
   const xiP=res.error?[]:[res.gk].concat(res.slots.map(s=>s.player)).filter(Boolean);
   // the game lets you name a 1st and 2nd choice for each job (the 2nd takes over when the 1st is off the pitch), so rank the whole squad
-  const roles={cap:amCaptain(squad)};for(const [k] of SP_KIND)roles[k]=amSp(squad,k);
+  const roles={cap:amCaptain(squad),xi:new Set(xiP)};for(const [k] of SP_KIND)roles[k]=amSp(squad,k);
   const pool=a.mode==='avail'?squad.filter(amAvail):squad;const restF=res.error?[]:pool.filter(p=>!inXI.has(p)&&!isGKp(p));
   const cAdj=p=>{if(a.mode!=='avail')return 0;const c=amCond(p);return c==null?0:condPen()*Math.max(0,95-c)+(c<90?500:0);};
   const condTd=p=>{const z=S.world.status&&S.world.status.get(p.id);if(z&&z.inj)return h('td',{class:'c'},'Inj');const c=amCond(p);return h('td',{class:'c'+(c!=null&&c<90?' fr':c!=null&&c<95?' fo':'')},c==null?'':c+'%');};
