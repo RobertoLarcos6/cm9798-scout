@@ -1903,7 +1903,7 @@ function buildCols(){
   A('interested','Interested',p=>{const v=interestedOf(p);return v==null||v==='out'?'':(v?'Yes':'No');},{group:'Contract',tip:'Would he be interested in joining Your club? The game\'s own check, as its player search uses it. Blank means the game\'s player search does not cover him.'});
   A('cstat','Contract status',p=>CSTAT(p),{group:'Contract',tip:'Expired = no contract or it has run out. Expiring = ends within 12 months. Unprotected = past the protected period (3 years if signed under 28, 2 years if 28+, for contracts from Sept 2001), so he can buy himself out.'});
   A('leaving','Leaving',p=>p.contract&&(p.contract.arranged>=0||p.contract.bosman)?'Yes':'',{group:'Contract',tip:'Transfer arranged or leaving on a free (Bosman).'});
-  A('regen','Regen',p=>p.regen?'Regen':p.newPlayer?'New player':'',{group:'Player',tip:'Regen = a young player the game created in place of a player who retired. New player = one the game added without replacing anyone (young free agents made when a new game starts, and a few during the season). See the Regens tab.'});
+  A('regen','Regen',p=>p.regen?'Regen':p.youthPlayer?'Youth player':p.newPlayer?'New player':'',{group:'Player',tip:'Regen = a young player the game created in place of a player who retired. Youth player = a youngster the game created in the place of a young or unrated player who dropped out of the game (not a retirement). New player = one the game added without replacing anyone (young free agents made when a new game starts, and a few during the season). See the Regens tab.'});
   const rgN=p=>{const o=p.regenOf;if(!o||!o.name)return '';return o.name[2]||((o.name[0]?o.name[0]+' ':'')+o.name[1]);};
   A('rg_via','Via',p=>p.regenOf&&p.regenOf.via?p.regenOf.via.join(' → '):'',{group:'Regen',tip:'The earlier regens who held the same row in between, oldest first. Comes from the career history: the tool records each save you load.'});
   A('rg_of','Regen of',p=>p.regen?(rgN(p)||'zz'):'',{fmt:v=>v==='zz'?'Not traced yet':v,group:'Regen',tip:'The player he replaced, from the starting database. The game puts a regen in the replaced player\'s own row of its player list and gives him that player\'s nationality.'});
@@ -2240,7 +2240,7 @@ function renderAbout(root){
         li(B('Match.'),' Matched = the nationality agrees, as the game sets it. Matched, nation differs = same row but a different nationality. Not traced yet = he replaced an earlier regen who has since left.'),
         li(B('Via and career history.'),' Each save you load is remembered for that career, so a regen of a regen is traced back to the original player, with the earlier regens listed under Via. Load a save about once a season. An optional .gpf2 snapshot from Generated Players Finder can be added.')),
       P(B('Limits.')),
-      h('ul',null,li('If the starting database does not match the save, the tab switches itself off rather than guess.'),li('CA, PA and club are the replaced player\'s values in the starting database, not when he left.'),li('New players are left out: young free agents the game adds without replacing anyone (a batch when a new game starts, a few during the season). The Regen column shows them as New player.'))),
+      h('ul',null,li('If the starting database does not match the save, the tab switches itself off rather than guess.'),li('CA, PA and club are the replaced player\'s values in the starting database, not when he left.'),li('Youth players are left out: the game also creates 15 to 18-year-olds in the places of young or unrated database players who drop out of the game. Only players who took the place of someone aged 30 or more count as regens, because the game only retires players from 30. Without the starting database the tool can\'t tell the two apart, so that view counts both.'),li('New players are left out: young free agents the game adds without replacing anyone (a batch when a new game starts, a few during the season). The Regen column shows them as New player.'))),
     sec('Assistant Manager tab',
       P('Choose your club, then set your formation. Sections run in this order:'),
       h('ol',null,
@@ -2817,7 +2817,13 @@ async function runRegens(got){const W=S.world;
   // the game added a new player (a batch of young free agents when a new game starts, a few more during the season). Not a regen.
   let nNew=0;if(ok){let mx=0;for(const p of W.players)if(!p.regen&&p.pid>mx)mx=p.pid;
     for(const p of W.players)if(p.regen&&p.pid>mx&&(got.saveOnly||!p.regenOf||(p.regenOf.conf==='chain'&&!(p.regenOf.via&&p.regenOf.via.length)))){p.regen=false;p.regenOf=null;p.newPlayer=true;nNew++;}}
-  W.regens={history:W.regens&&W.regens.history,source:got.saveOnly?'save':got.pack?'builtin':'files',ok,matched:r.matched,total:r.total,count:ok?W.players.filter(p=>p.regen).length:0,newPlayers:nNew};
+  // a regen only in Christian's sense: he took the place of a player who retired. The game also puts new 15-18 year olds into places
+  // freed by young or unrated database players who drop out of the game; those are Youth players, not regens. The game only schedules
+  // retirements at 30+ (retire.dat), so: the replaced player was 29+ when this one was created (about at age 16).
+  let nYouth=0;if(ok&&!got.saveOnly){const yr=W.gameDate.year;for(const p of W.players){if(!p.regen)continue;const o=p.regenOf;
+    const ret=o&&o.name?(o.born>1900&&(yr-p.age+16-o.born)>=29):!!(o&&o.via&&o.via.length);
+    if(!ret){p.regen=false;p.youthPlayer=true;nYouth++;}}}
+  W.regens={youth:nYouth,history:W.regens&&W.regens.history,source:got.saveOnly?'save':got.pack?'builtin':'files',ok,matched:r.matched,total:r.total,count:ok?W.players.filter(p=>p.regen).length:0,newPlayers:nNew};
   return W.regens;}
 // the four Data files can be chosen in one go, one at a time, or dropped on the page; what is still missing is listed
 const RG_PENDING={};
@@ -2897,7 +2903,7 @@ function renderRegens(root){
   else if(W.rgMsg&&W.rgMsg.ok)root.append(h('div',{class:'panel',style:'font-weight:600;color:var(--good,#1a7f37)'},W.rgMsg.t));
   root.append(h('div',{class:'panel'},
     h('div',{class:'row',style:'justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap'},
-      h('div',null,rgCount,h('div',{class:'small mute',style:'margin-top:4px;max-width:780px'},'Young players the game created in place of players who retired.'+(so?'':' Regen of = the player he replaced.'))),
+      h('div',null,rgCount,h('div',{class:'small mute',style:'margin-top:4px;max-width:780px'},(so?'Young players the game created. Without the starting database this also includes youngsters created in the places of young players who dropped out, not only retirements.':'Young players the game created in place of players who retired. Regen of = the player he replaced.'))),
       h('div',{class:'row'},h('button',{class:'b',onclick:()=>{S.rg=null;S.page=0;render();}},'Reset'),R.source==='files'?h('button',{class:'b',onclick:()=>fileIn.click()},'Change Data files…'):null,fileIn,dirIn,h('button',{class:'b',title:'Optional: the snapshot file your Generated Players Finder made (e.g. Hearts26.sav.gpf2). Adds earlier holders of each row to this career\'s history.',onclick:()=>gIn.click()},'Add .gpf2 snapshot…'),gIn,h('button',{class:'b p',onclick:()=>exportCsvCols(regRows(),RG_COLS,'cm0102_regens.csv')},'Export CSV'))),
     h('div',{class:'ctl',style:'margin-top:8px'},
       h('label',{class:'f'},'Search',h('input',{type:'text',value:f.q,placeholder:so?'Regen or club…':'Regen, replaced player or club…',oninput:e=>{f.q=e.target.value;S.page=0;refreshRegens();}})),
