@@ -783,7 +783,7 @@ async function makeCtx(sv,INT){
   const sc=new Map();
   function staff(id){if(id==null||id<0||id>=nStaff)return null;if(sc.has(id))return sc.get(id);const o=id*110,dv=ST.dv,u=ST.u;const i32=k=>dv.getInt32(o+k,true);
     const dob=date(dv,o+0x10);let age=X.today.year-dob.year;if(X.today.day<dob.day)age--;
-    const s={id:i32(0),dob,ageByte:age,nat1:nations[i32(0x1a)]||null,nat2:nations[i32(0x1e)]||null,intApps:u[o+0x22],natTeamId:i32(0x24),natJob:dv.getInt8(o+0x28),clubId:i32(0x39),job:dv.getInt8(o+0x3d),joined:date(dv,o+0x3e),
+    const s={id:i32(0),dob,ageByte:age,nationId:i32(0x1a),nationId2:i32(0x1e),nat1:nations[i32(0x1a)]||null,nat2:nations[i32(0x1e)]||null,intApps:u[o+0x22],natTeamId:i32(0x24),natJob:dv.getInt8(o+0x28),clubId:i32(0x39),job:dv.getInt8(o+0x3d),joined:date(dv,o+0x3e),
       Adapt:dv.getInt8(o+0x56),Amb:dv.getInt8(o+0x57),Det:dv.getInt8(o+0x58),Loy:dv.getInt8(o+0x59),Press:dv.getInt8(o+0x5a),Prof:dv.getInt8(o+0x5b),
       playerIdx:i32(0x61),prefs:prefRec(i32(0x65)),np:npRec(i32(0x69))};
     s.nonplayer=s.np;s.P=plRec(s.playerIdx);
@@ -2218,7 +2218,7 @@ function renderAbout(root){
         ['Physio','How quickly injured players recover. The game only looks at your best physio.','Physiotherapy','1 good one. A second adds nothing.'],
         ['Scouts','I could not find anywhere the game uses their judging.','Probably Judging Ability and Judging Potential','Few. This tool already shows every player\'s real and hidden attributes.']]),
       P(B('Goalkeeping coach: '),'not essential. Coaching Goalkeepers only helps Goalkeeping training, and Intensive goalkeeping training improves keepers even with weak coaches. ',B('Not used'),' for training, growth or injuries: Motivating, Man Management and Discipline. ',B('Where to spend: '),'coaches first, then your assistant, then one good physio.'),
-      P(B('Best suited to'),' is the job he scores highest in. ',B('Upgrade'),' is how many points better he is than your weakest person in that job (for physios, your best one, as only the best counts), so a plus means signing him really improves your staff. The line above the table shows who you have to beat. ',B('Interested'),' is the game\'s own check for staff, worked out for Your club, the same way as for players.'),
+      P(B('Best suited to'),' is the job he scores highest in. ',B('Job to fill'),' scores, sorts and compares everyone for the job you pick. ',B('Work permit'),' is for Your club: British and Irish clubs need one for staff who are not nationals of their country or EU nationals. The game refuses anyone with no caps for his country and no national-team job; otherwise a world reputation over 160 is enough. ',B('Upgrade'),' is how many points better he is than your weakest person in that job (for physios, your best one, as only the best counts), so a plus means signing him really improves your staff. The line above the table shows who you have to beat. ',B('Interested'),' is the game\'s own check for staff, worked out for Your club, the same way as for players.'),
       P(B('How sure is this?'),' Which attributes count for each job comes from the game\'s code. How they are shared out (75/15/10 and so on) is my judgement. I could not find where the game reads a scout\'s judging, so the Scout score is the least certain. Motivating, Man Management and Discipline are shown but not scored: I found no training, growth or injury use for them.')),
     sec('Regens tab',
       P(B('What a regen is.'),' A player the game created during your career to replace one who left (usually a retirement). He gets a new name, date of birth and attributes.'),
@@ -2925,9 +2925,15 @@ const ST_JOBS=[
     tip:'Assistant manager: Coaching Outfield Players 80% and Working With Youngsters 20%, because he counts as one of your coaches for how much players grow. His Judging Ability only decides whether he sends you training reports and speaks up during matches, so it is shown but not scored. The shares are my judgement.'},
   {k:'physio',l:'Physio',jobs:[10],f:a=>a.Physio,tip:'Physio: Physiotherapy, which the game uses for injury recovery. Only your best physio counts, so Upgrade compares with your best one.'},
   {k:'scout',l:'Scout',jobs:[9],f:a=>(a.Judgement+a.JudgingPot)/2,tip:'Scout: Judging Ability and Judging Potential, half each. I could not find where the game reads a scout\'s judging, so this one is a judgement call.'}];
+// Work permits for staff (0x84b180 can-work-at-club, then 0x8c7950): only clubs in British and Irish countries (nation region 14) need one,
+// and not for a national of the club's country (either nationality) or an EU / Swiss national (0x53d740). Without a national-team job and with
+// no caps he is refused; a holder keeps it; otherwise a non-player gets one when his world reputation is over 160.
+function staffPermit(p,cid){if(cid==null)return null;const W=S.world,C=W.clubs[cid];if(!C)return null;const cn=C.nation,N=W.nations[cn];if(!N||N.region!==14)return 'none';
+  const s=p.s;if(s.nationId===cn||s.nationId2===cn)return 'none';if(isEUFor({nationId:s.nationId,nationId2:s.nationId2},null))return 'none';
+  if(s.natTeamId<0&&!s.intApps)return 'no';const wp=W._wp;if(wp&&wp.has[s.id])return 'yes';return s.np.worldRep>160?'yes':'no';}
 const JOB_NAME={0:'None',5:'Manager',6:'Assistant manager',7:'Reserve manager',8:'Coach',9:'Scout',10:'Physio',16:'Retired',17:'Media pundit'};
 const STF={list:null,w:null,int:null,intClub:null,busy:false,sort:{id:'best',dir:-1},page:0,
-  f:{name:'',nation:'',suit:'',cur:'',ageMax:'',wageMax:'',interested:false,free:false,upg:false}};
+  f:{name:'',nation:'',suit:'',cur:'',ageMax:'',wageMax:'',interested:false,free:false,upg:false,permit:false}};
 function staffList(){const W=S.world;if(STF.w===W&&STF.list)return STF.list;const X=W.ix;const out=[];
   for(let i=0;i<X.staffCount;i++){const s=X.staff(i);if(!s||!s.np||s.playerIdx>=0)continue;if(s.job>=1&&s.job<=4)continue;if(s.job===17)continue;
     const a={};for(const [k] of ST_ATTR)a[k]=stShown(s.np,k);
@@ -2962,22 +2968,23 @@ async function renderStaff(root){const W=S.world;
   const f=STF.f,cid=myClubId();const L=staffList();
   const intOk=cid!=null&&STF.intClub===cid&&STF.int;
   if(cid!=null&&!intOk&&!STF.busy)staffInterested(cid,()=>{if(S.tab==='staff')render();});
-  const bench=cid!=null?staffBench(cid):null;
+  const bench=cid!=null?staffBench(cid):null;if(S.world._wp===undefined)permitData().then(()=>{if(S.tab==='staff')render();});
   const jobOf=p=>f.suit||p.best;
   const upg=p=>{if(!bench||p.clubId===cid)return null;const b=bench[jobOf(p)];if(!b)return null;return p.r[jobOf(p)]-b.v;};
   const num=v=>v===''||v==null||isNaN(Number(v))?null:Number(v);
   const rows=L.filter(p=>{if(f.name&&!p.name.toLowerCase().includes(f.name.toLowerCase()))return false;
     if(f.nation&&!p.nation.toLowerCase().includes(f.nation.toLowerCase()))return false;
-    if(f.suit&&p.best!==f.suit)return false;if(f.cur&&String(p.clubId<0?'free':p.job)!==f.cur)return false;
+    if(f.cur&&String(p.clubId<0?'free':p.job)!==f.cur)return false;
     if(num(f.ageMax)!=null&&(p.age==null||p.age>num(f.ageMax)))return false;if(num(f.wageMax)!=null&&p.wage>num(f.wageMax))return false;
     if(f.free&&p.clubId>=0)return false;if(cid!=null&&p.clubId===cid&&(f.interested||f.upg))return false;
     if(f.interested&&(!intOk||STF.int.get(p.id)!==true))return false;
-    if(f.upg){const u=upg(p);if(u==null||u<=0)return false;}return true;});
+    if(f.upg){const u=upg(p);if(u==null||u<=0)return false;}if(f.permit&&staffPermit(p,cid)==='no')return false;return true;});
   const COLS=[{id:'name',t:'Name',get:p=>p.name},{id:'age',t:'Age',get:p=>p.age==null?-1:p.age,num:true},{id:'nation',t:'Nation',get:p=>p.nation},
     {id:'club',t:'Club',get:p=>p.club||'~'},{id:'job',t:'Job now',get:p=>p.jobL,tip:'His job at his club now (Free agent = no club)'},
     {id:'best',t:'Best suited to',get:p=>f.suit?p.r[f.suit]:p.bestR,num:true,tip:'The job he scores highest in, and that score'}]
     .concat(ST_JOBS.map(j=>({id:'r_'+j.k,t:j.l,get:p=>p.r[j.k],num:true,tip:j.tip,job:j.k})))
     .concat([{id:'upg',t:'Upgrade',get:p=>{const u=upg(p);return u==null?-999:u;},num:true,tip:'How many points better he is than your weakest '+(f.suit?'':'person in the job he is best suited to')+' (for physios, your best one, since only the best counts). Plus = a real improvement.'},
+      {id:'wp',t:'Work permit',get:p=>({none:2,yes:1,no:0})[staffPermit(p,cid)]??-1,num:true,tip:'At Your club: Not needed (not a British or Irish club, or he is a national of its country, or an EU national), Yes (the game would grant one) or No. For staff the game refuses anyone with no caps for his country and no national-team job; otherwise world reputation over 160 is enough.'},
       {id:'int',t:'Interested',get:p=>!intOk?0:STF.int.get(p.id)===true?1:0,num:true,tip:'Would he be interested in joining your club? The game\'s own check for staff, worked out for Your club.'}])
     .concat(ST_ATTR.map(([k,s,l])=>({id:'a_'+k,t:s,get:p=>p.a[k],num:true,tip:l+' (1 to 20, as the game shows it)'})))
     .concat([{id:'wage',t:'Wage',get:p=>p.wage||0,num:true},{id:'end',t:'Contract',get:p=>p.endY||0,num:true}]);
@@ -2993,13 +3000,13 @@ async function renderStaff(root){const W=S.world;
     h('div',{class:'small mute',style:'margin-bottom:8px'},'Every coach, assistant, physio and scout in the save, scored for each job on the attributes the game uses for it (hover a column heading for what goes into it). Set Your club in the Scout or Assistant Manager tab for Interested and Upgrade.'),
     h('div',{class:'row',style:'align-items:flex-end;gap:10px;flex-wrap:wrap'},
       h('label',{class:'f'},'Name',tin('name','search…',130)),h('label',{class:'f'},'Nation',tin('nation','any',110)),
-      h('label',{class:'f',title:'Only staff whose best job is this one. Their score and Upgrade are then for this job.'},'Best suited to',sel('suit',[['','Any']].concat(ST_JOBS.map(j=>[j.k,j.l])))),
+      h('label',{class:'f',title:'The job you want to fill: everyone is then scored, sorted and compared with your staff for this job'},'Job to fill',sel('suit',[['','Any']].concat(ST_JOBS.map(j=>[j.k,j.l])))),
       h('label',{class:'f'},'Job now',sel('cur',[['','Any'],['8','Coach'],['6','Assistant manager'],['10','Physio'],['9','Scout'],['5','Manager'],['7','Reserve manager'],['free','Free agent']])),
       h('label',{class:'f'},'Age max',tin('ageMax','',56)),h('label',{class:'f'},'Wage max (£/wk)',tin('wageMax','',80)),
-      h('button',{class:'b',onclick:()=>{Object.assign(f,{name:'',nation:'',suit:'',cur:'',ageMax:'',wageMax:'',interested:false,free:false,upg:false});go();}},'Reset filters')),
+      h('button',{class:'b',onclick:()=>{Object.assign(f,{name:'',nation:'',suit:'',cur:'',ageMax:'',wageMax:'',interested:false,free:false,upg:false,permit:false});go();}},'Reset filters')),
     h('div',{class:'chips',style:'margin-top:8px'},
       chip('interested',cid==null?'Interested in joining (set Your club)':(intOk?'Interested in joining':'Interested in joining (working it out…)'),'Only staff who would be interested in joining Your club, by the game\'s own check',cid==null||!intOk),
-      chip('upg','Upgrades only','Only staff better than your weakest in that job',cid==null),chip('free','Free agents only','Only staff without a club: no fee, no compensation')),
+      chip('upg','Upgrades only','Only staff better than your weakest in that job',cid==null),chip('free','Free agents only','Only staff without a club: no fee, no compensation'),chip('permit','Would get work permit','Hide staff who would be refused a work permit at Your club',cid==null)),
     bench?h('div',{class:'small',style:'margin-top:8px'},h('b',null,'Your staff to beat: '),benchTxt):null);
   const head=h('tr',null,COLS.map(c=>h('th',{class:c.num?'c':'',title:c.tip||'',onclick:()=>{if(STF.sort.id===c.id)STF.sort.dir*=-1;else STF.sort={id:c.id,dir:c.num?-1:1};render();}},c.t+(STF.sort.id===c.id?(STF.sort.dir>0?' ▲':' ▼'):''))));
   const cls=v=>v>=75?'fg':v>=55?'fo':'fr';
@@ -3009,6 +3016,7 @@ async function renderStaff(root){const W=S.world;
       h('td',null,h('span',{class:'tag'},ST_JOBS.find(j=>j.k===(f.suit||p.best)).l),' ',h('b',{class:cls(f.suit?p.r[f.suit]:p.bestR)},(f.suit?p.r[f.suit]:p.bestR)+'%')),
       ST_JOBS.map(j=>h('td',{class:'c '+cls(p.r[j.k])},p.r[j.k]+'%')),
       h('td',{class:'c'},u==null?h('span',{class:'mute'},p.clubId===cid&&cid!=null?'yours':'N/A'):h('b',{style:'color:var('+(u>0?'--good':'--bad')+')'},(u>0?'+':'')+u)),
+      (()=>{const w=staffPermit(p,cid);return h('td',{class:'c'},w==null?'':w==='none'?h('span',{class:'mute'},'Not needed'):w==='yes'?h('span',{class:'tag good'},'Yes'):h('span',{class:'tag bad'},'No'));})(),
       h('td',{class:'c'},iv===true?h('span',{class:'tag good'},'Yes'):iv===false?h('span',{class:'mute'},'No'):h('span',{class:'mute'},'–')),
       ST_ATTR.map(([k])=>h('td',{class:'c'},p.a[k])),h('td',{class:'c'},wageStr(p.wage)),h('td',{class:'c'},p.endY||''));});
   const pager=h('div',{class:'row',style:'align-items:center;gap:10px;margin:6px 0'},
