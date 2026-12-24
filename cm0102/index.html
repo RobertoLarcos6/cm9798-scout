@@ -2801,7 +2801,10 @@ async function runRegens(got){const W=S.world;
   const rd=async f=>new Uint8Array(await f.arrayBuffer());
   const st=await W.sv.read('staff.dat'),pl=await W.sv.read('player.dat');
   const r=got.saveOnly?RG.detect(st):RG.compute(st,W.names,got.pack?{pack:got.pack}:{staff:await rd(got.staff),first:await rd(got.first),second:await rd(got.second),common:await rd(got.common)},pl);
-  const ok=r.matched>=r.total*0.5;
+  // from the save alone this relies on the starting database being in surname order (as the game's own databases are). If far too
+  // many players break that order, the database isn't, so don't guess: the Data folder is needed. (Hearts26 AI after 4+ seasons: 28%.)
+  const ok=got.saveOnly?r.matched>=r.total*0.55:r.matched>=r.total*0.5;
+  if(!ok&&got.saveOnly){for(const p of W.players){p.regen=false;p.regenOf=null;}W.regens=null;return {ok:false};}
   for(const p of W.players){p.regen=ok&&r.regen.has(p.si);p.regenOf=p.regen?r.of.get(p.si)||null:null;}
   // a regen whose row lies past the end of the starting player list did not replace anyone: the game added a new player
   // (it creates a batch of young free agents when a new game starts, and more during the season)
@@ -2837,7 +2840,7 @@ async function regensAuto(){const W=S.world;if(!W)return;W.rgAuto='busy';
   let st='none';try{const pack=await builtInPack(W);if(pack&&S.world===W){const R=await runRegens({pack});st=R.ok?'done':'nomatch';}}
   catch(e){console.error('built-in regens',e);}
   // any other starting database: find the regens from the save alone (who they replaced needs the Data folder)
-  if(st!=='done'&&S.world===W){try{const R=await runRegens({saveOnly:true});if(R.ok)st='done';}catch(e){console.error('save-only regens',e);}}
+  if(st!=='done'&&S.world===W){try{const R=await runRegens({saveOnly:true});if(R.ok)st='done';else st='none';}catch(e){console.error('save-only regens',e);}}
   W.rgAuto=st;
   if(S.world===W&&(S.tab==='regens'||S.tab==='scout'))render();}
 let rgBox=null,rgCount=null;const RG_INFO={el:null};
@@ -2865,12 +2868,12 @@ function renderRegens(root){
   rgCount=h('h3',{style:'margin:0'},'');
   root.append(h('div',{class:'panel'},
     h('div',{class:'row',style:'justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap'},
-      h('div',null,rgCount,h('div',{class:'small mute',style:'margin-top:4px;max-width:780px'},R.count.toLocaleString('en-GB')+' regens in this save: when a player retires, the game creates a new young player in his place. Regen of = the player he replaced.'+(R.newPlayers?' Not counted: '+R.newPlayers.toLocaleString('en-GB')+' new players the game added without replacing anyone (young free agents made when a new game starts, and a few during the season). They are not regens, so they are left out here and from the Is regen filter.':'')+' The game writes a regen into the replaced player\'s own row of its player list and gives him that player\'s nationality (and PA, when the database set one); his name and attributes are new. If that row was held by an earlier regen, the tool follows the row back through its career history (Via column) to the original player. The history grows each time you load a save of this career, so load one about once a season.'+(R.history?' This career: '+R.history.loads+' save'+(R.history.loads===1?'':'s')+' recorded'+(R.history.seeded?', plus your .gpf2 snapshot':'')+'.':'')+' '+['likely','uncertain','chain'].map(k=>list.filter(p=>(p.regenOf?p.regenOf.conf:'chain')===k).length.toLocaleString('en-GB')+' '+({likely:'matched',uncertain:'matched with a different nationality',chain:'replaced an earlier regen the history has not seen yet'})[k]).join(', ')+'. Click a column heading to sort.')),
+      h('div',null,rgCount,h('div',{class:'small mute',style:'margin-top:4px;max-width:780px'},R.count.toLocaleString('en-GB')+' regens in this save: when a player retires, the game creates a new young player in his place.'+(so?'':' Regen of = the player he replaced.')+(R.newPlayers?' Not counted: '+R.newPlayers.toLocaleString('en-GB')+' new players the game added without replacing anyone (young free agents made when a new game starts, and a few during the season). They are not regens, so they are left out here and from the Is regen filter.':'')+(so?' Found from your save alone. Who each one replaced is not shown, because that needs the starting database (see the note below).':' The game writes a regen into the replaced player\'s own row of its player list and gives him that player\'s nationality (and PA, when the database set one); his name and attributes are new. If that row was held by an earlier regen, the tool follows the row back through its career history (Via column) to the original player. The history grows each time you load a save of this career, so load one about once a season.'+(R.history?' This career: '+R.history.loads+' save'+(R.history.loads===1?'':'s')+' recorded'+(R.history.seeded?', plus your .gpf2 snapshot':'')+'.':'')+' '+['likely','uncertain','chain'].map(k=>list.filter(p=>(p.regenOf?p.regenOf.conf:'chain')===k).length.toLocaleString('en-GB')+' '+({likely:'matched',uncertain:'matched with a different nationality',chain:'replaced an earlier regen the history has not seen yet'})[k]).join(', ')+'.')+' Click a column heading to sort.')),
       h('div',{class:'row'},h('button',{class:'b',onclick:()=>{S.rg=null;S.page=0;render();}},'Reset'),R.source==='files'?h('button',{class:'b',onclick:()=>fileIn.click()},'Change Data files…'):null,fileIn,dirIn,h('button',{class:'b',title:'Optional: the snapshot file your Generated Players Finder made (e.g. Hearts26.sav.gpf2). Adds earlier holders of each row to this career\'s history.',onclick:()=>gIn.click()},'Add .gpf2 snapshot…'),gIn,h('button',{class:'b p',onclick:()=>exportCsvCols(regRows(),RG_COLS,'cm0102_regens.csv')},'Export CSV'))),
     h('div',{class:'ctl',style:'margin-top:8px'},
-      h('label',{class:'f'},'Search',h('input',{type:'text',value:f.q,placeholder:'Regen, replaced player or club…',oninput:e=>{f.q=e.target.value;S.page=0;refreshRegens();}})),
+      h('label',{class:'f'},'Search',h('input',{type:'text',value:f.q,placeholder:so?'Regen or club…':'Regen, replaced player or club…',oninput:e=>{f.q=e.target.value;S.page=0;refreshRegens();}})),
       h('label',{class:'f'},'Nation',selectOf(nations,f.nation,v=>{f.nation=v;S.page=0;refreshRegens();})),
-      h('label',{class:'f'},'Match',selectOf([['likely','Matched only'],['uncertain','Nation differs only'],['chain','Earlier regen only']],f.conf,v=>{f.conf=v;S.page=0;refreshRegens();},'All')),
+      so?null:h('label',{class:'f'},'Match',selectOf([['likely','Matched only'],['uncertain','Nation differs only'],['chain','Earlier regen only']],f.conf,v=>{f.conf=v;S.page=0;refreshRegens();},'All')),
       h('label',{class:'f'},'Position',selectOf([['gk','Goalkeeper'],['def','Defender'],['mid','Midfielder'],['att','Attacker']],f.pos,v=>{f.pos=v;S.page=0;refreshRegens();})),
       two('Age',num2('ageMin','min'),num2('ageMax','max')),two('CA',num2('caMin','min'),num2('caMax','max')),two('PA',num2('paMin','min'),num2('paMax','max')),
       two('Value (£)',num2('valMin','min',1),num2('valMax','max',1)),h('label',{class:'f'},'Potential Rating (min)',num2('potMin','e.g. 60'))),info),
