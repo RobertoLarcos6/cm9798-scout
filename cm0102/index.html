@@ -530,7 +530,7 @@ async function loadWorld(file,progress){
       pos,a,clubId,club:clubId>=0&&clubs[clubId]?clubs[clubId].name:'',nationId:natId,nation:nations[natId]?nations[natId].name:'',nation2:nat2>=0&&nations[nat2]?nations[nat2].name:'',nationId2:nat2,
       joined:cmDate(sdv,o+62),intApps:st[o+0x22],intGoals:st[o+0x23],wage:sdv.getInt32(o+0x4e,true),value:sdv.getInt32(o+0x52,true),
       hid:{Adapt:st[o+0x56],Amb:st[o+0x57],Det:st[o+0x58],Loy:st[o+0x59],Press:st[o+0x5a],Prof:st[o+0x5b],Sport:st[o+0x5c],Temp:st[o+0x5d]},
-      squadNo:pl[q+4],selFor:st[o+0x6d],ageB:st[o+0x18]};
+      squadNo:pl[q+4],playSq:st[o+0x5e],selFor:st[o+0x6d],ageB:st[o+0x18]};
     const c=contracts.get(id);p.contract=c||null;const lc=loanC.get(id);p.loan=lc?{at:lc.club,end:lc.end,from:mainC.has(id)?mainC.get(id):null}:null;
     if(c){p.wage=c.wage||p.wage;p.endY=c.end.year>1900?c.end.year:null;p.endDate=c.end;}
     const cl=clubs[clubId];if(cl&&comps[cl.division])p.league=comps[cl.division].name;else p.league='';
@@ -772,7 +772,9 @@ async function makeCtx(sv,INT){
   const g79n=GE.dv.getInt32(4003,true),g79o=4007;
   const g79=id=>{if(id<0||id>=g79n)return null;const o=g79o+id*79;return {c0:GE.dv.getInt32(o,true),c1:GE.dv.getInt32(o+4,true),b0b:GE.u[o+0xb]};};
   // nonplayer, prefs, player
-  const npRec=i=>{if(i<0)return null;const o=i*68;if(o+68>NP.u.length)return null;const dv=NP.dv;return {homeRep:dv.getInt16(o+8,true),curRep:dv.getInt16(o+0xa,true),worldRep:dv.getInt16(o+0xc,true),rep:dv.getInt16(o+0xa,true),Business:dv.getInt8(o+0xf),Resources:dv.getInt8(o+0x20)};};
+  const NP_KEYS=['Attacking','Business','Coaching','CoachGK','CoachTech','Directness','Discipline','FreeRoles','Interference','Judgement','JudgingPot','ManHandling','Marking','Motivating','Offside','Patience','Physio','Pressing','Resources','Tactics','Youngsters'];
+  const npRec=i=>{if(i<0)return null;const o=i*68;if(o+68>NP.u.length)return null;const dv=NP.dv;return {homeRep:dv.getInt16(o+8,true),curRep:dv.getInt16(o+0xa,true),worldRep:dv.getInt16(o+0xc,true),rep:dv.getInt16(o+0xa,true),CA:dv.getInt16(o+4,true),Business:dv.getInt8(o+0xf),Resources:dv.getInt8(o+0x20),PA:dv.getInt16(o+6,true),
+    at:Object.fromEntries(NP_KEYS.map((k,j)=>[k,dv.getInt8(o+0xe+j)]))};};
   const prefRec=i=>{if(i<0)return null;const o=i*52;if(o+52>PR.u.length)return null;const g=k=>PR.dv.getInt32(o+k,true);return {fav:[g(4),g(8),g(12)],dis:[g(16),g(20),g(24)],favS:[g(28),g(32),g(36)],disS:[g(40),g(44),g(48)]};};
   const PK=['GK','SW','D','DM','M','AM','F'];
   const plRec=i=>{if(i<0)return null;const o=i*70;if(o+70>PL.u.length)return null;const dv=PL.dv;const pos={};PK.forEach((k,j)=>pos[k]=dv.getInt8(o+0xf+j));
@@ -780,7 +782,7 @@ async function makeCtx(sv,INT){
   const sc=new Map();
   function staff(id){if(id==null||id<0||id>=nStaff)return null;if(sc.has(id))return sc.get(id);const o=id*110,dv=ST.dv,u=ST.u;const i32=k=>dv.getInt32(o+k,true);
     const dob=date(dv,o+0x10);let age=X.today.year-dob.year;if(X.today.day<dob.day)age--;
-    const s={id:i32(0),dob,ageByte:age,nat1:nations[i32(0x1a)]||null,nat2:nations[i32(0x1e)]||null,intApps:u[o+0x22],clubId:i32(0x39),job:dv.getInt8(o+0x3d),joined:date(dv,o+0x3e),
+    const s={id:i32(0),dob,ageByte:age,nat1:nations[i32(0x1a)]||null,nat2:nations[i32(0x1e)]||null,intApps:u[o+0x22],natTeamId:i32(0x24),natJob:dv.getInt8(o+0x28),clubId:i32(0x39),job:dv.getInt8(o+0x3d),joined:date(dv,o+0x3e),
       Adapt:dv.getInt8(o+0x56),Amb:dv.getInt8(o+0x57),Det:dv.getInt8(o+0x58),Loy:dv.getInt8(o+0x59),Press:dv.getInt8(o+0x5a),Prof:dv.getInt8(o+0x5b),
       playerIdx:i32(0x61),prefs:prefRec(i32(0x65)),np:npRec(i32(0x69))};
     s.nonplayer=s.np;s.P=plRec(s.playerIdx);
@@ -1355,9 +1357,262 @@ function wageBudget(X,fin,s,sq){
   }
 }
 INT.wageBudget=wageBudget;
-INT.part1=part1;INT.dayDiff=dayDiff;
+INT.part1=part1;INT.dayDiff=dayDiff;INT.wageTail=wageTail;
 })();
 //=INT;
+
+// Port of cm0102.exe 0x844780: "would this non-player staff member join club T in job `job`".
+// The staff search's Interested filter (0x807e89) calls it as (staff, yourClub, a3=1, job=his own job, 0)
+// after dropping anyone whose nonplayer world reputation is over yourClub.rep + 5000. Interested when >= 3.15.
+// X = the same context interested.js uses (ctx.js). Needs INT (interested.js) for nothing but shared style.
+const SINT={};
+const INTR=(typeof INT!=='undefined')?INT:require('./interested.js');
+(function(){
+const f32=Math.fround,trunc=Math.trunc,w16=v=>(v<<16>>16);
+const dayDiff=(a,b)=>(b.year-a.year)*365-a.day+b.day;
+const before=(a,b)=>a.year<b.year||(a.year===b.year&&a.day<b.day);
+const isMgr=j=>j===5||j===12;
+const nn=N=>{let n=N?N.b7e<<24>>24:3;if(n<1||n>3)n=3;return (n*n)&0xff;};
+// club attraction, staff version (target 0x84543c.., current 0x845c35..)
+function attr(X,s,C,st,job,isT){
+  const rep=C.rep;let city;const sd=C.stadium;const cy=sd&&sd.city;
+  if(cy){const cb=cy.b33<<24>>24;if(cb===0)city=trunc(rep/2);else{const t=trunc(cb*rep/15);city=trunc(Math.max(rep*0.285714285714286,t));}}
+  else city=trunc(rep*0.285714285714286);
+  let dv;const D=C.division;
+  if(D){const x=500*D.rep;if(rep>=7500&&C.attendance>35000)dv=Math.max(x,rep);else dv=Math.max(x,trunc(rep/2)+250*D.rep);}
+  else dv=rep;
+  let e=C.euroIdx;if(!isT&&e>-1&&e===X.g9cf6f8&&rep>=5000)e=X.clubLeagueIdx(C);
+  if(e<=-1)e=X.clubLeagueIdx(C);
+  const comp=e>-1?X.compByIdx(e):null;
+  const lg=comp?w16(comp.rep*600):trunc(Math.min(w16(dv)*0.8,7000));
+  let mt;const M=C.manager;
+  if(!M||!M.np)mt=isT?0:trunc(w16(dv)*0.75);
+  else{mt=isT?X.mgrRep(M,s,1):w16(M.np.curRep);
+    const hm=X.humanTbl(C);
+    if(hm&&job!==5){const m=w16(trunc(hm.w6*0.67+hm.w8*0.33));
+      if(m<5000){const k=5-0.0008*m;mt=trunc(Math.max(mt/k,mt-1000*k));}
+      else{const k=0.0001*m+0.5;mt=trunc(Math.min(mt*k,1000*k+mt));}}}
+  let si=rep;const fin=X.finance(C);
+  if(fin){const fs=X.finStatus(fin);
+    if(fs===2)si=Math.max(trunc(rep*1.5),5750);
+    else if(fs===1)si=Math.max(trunc(rep*1.25),isT?4250:4750);
+    else if(fs===-1)si=trunc(rep*(isT?0.85:0.9));
+    else if(fs===-2)si=trunc(rep*(isT?0.7:0.75));}
+  si=w16(si);
+  const ax=w16(trunc(X.tblDC(C)*0.4+si*0.6));
+  if(X.dbgs)X.dbgs('attr'+(isT?'T':'C'),0,{lg,dv,mt,city,ax,si});
+  let A=trunc((w16(lg)*st.v60+w16(dv)*st.v84+w16(mt)*st.v74+w16(city)*st.v88+ax)/st.v8c);A=w16(A);
+  const ps=C.profStatus;
+  if(ps!==1){const a=s.intApps;A=Math.min(trunc(A/2),A-5*(a*a+400));if(ps===3)A=Math.min(trunc(A/2),A-2000);A=w16(A);}
+  return {A,dv:w16(dv),n2:nn(C.nation)};
+}
+function langMult(X,s,C,B){
+  const Xv=B+5000;const Q=Xv*6.66666666666667e-05*Xv;
+  const n=s.P?(X.f7c6830(s,C,C.nation.region,1)<<24>>24):10;
+  return Math.max(n*0.1,Q/(12000-200*n))+0.2;
+}
+// returns the score; a3=1 adds the wage step (needs X.staffWage / X.staffBudget, else skipped)
+function staffScore(X,s,T,job,a3){
+  if(a3==null)a3=1;
+  if(!s.np||!T||!T.nation||!s.nat1)return 0;
+  if(X.staffSpecial&&X.staffSpecial(s)&&s.clubId>=0)return 0;     // Dario Gradi, Pat Nevin, Kevin Keegan
+  const cl=s.job,bl=s.natJob;
+  if(cl===17||bl===17)return 0;
+  if(job!==5&&s.id>=X.staffCount-16)return 0;
+  if(s.natTeamId>=0&&bl===5)return 0;
+  const own=s.clubPtr;
+  if(job){
+    if(job!==5&&(isMgr(cl)||isMgr(bl))){if(s.np.curRep>4250||s.np.CA>100)return 0;}
+    if(job===10&&cl!==job&&cl!==0)return 0;
+    if(!(job===15||job===12||job===5)&&s.P&&cl===11&&own&&T!==own)return 0;
+    if(job!==10&&cl===10)return 0;
+  }
+  if(job!==5&&(isMgr(cl)||isMgr(bl))&&own){
+    if(T.division&&own.division&&own.division.rep>=T.division.rep)return 0;
+    if(own.rep>T.rep-750)return 0;}
+  if(T.rep<2750&&T.nation){if(own&&own.nation===T.nation)return 0;if(X.isForeign(s,T.nation,1))return 0;}
+  const amb=s.Amb,prof=s.Prof;
+  const st={v74:isMgr(job)?0:1,v88:f32(1.4-amb*0.025-prof*0.025),v84:f32(amb*0.02+0.8),v60:f32(amb*0.05+0.5)};
+  st.v8c=f32((amb*0.05+0.5)+st.v84+st.v88+st.v74+1);if(st.v8c<=0)st.v8c=0.5;
+  let cur=own,cj=cl;
+  if(!cur&&s.natTeamId>=0&&bl!==11){cur=X.club(s.natTeamId);cj=bl;}
+  if(cur&&!cur.nation)return 3.5;
+  const c=cur?X.contractWith(s,cur):null;
+  if(T===cur)return null;                        // own staff: another path, not used by the search
+  if(c&&cur.nation&&T.nation&&cur.nation.region===T.nation.region&&(c.flags&0x20))return 0;
+  let base=isMgr(job)?2.25:1.5;
+  if(!cur){const S=X.startDate;let j=s.joined;
+    if(!S||!before(X.today,S)){if(S&&before(j,S))j=S;let D=dayDiff(j,X.today);if(D>500)D=500;
+      base+=Math.min(12,D*D/(s.np.curRep+900));}}
+  if(X.dislikesClub(s,T))base*=0.33;
+  if(X.dislikesClub(s,cur))base*=2;
+  if(X.favClub(s,cur))base*=(cur.profStatus!==1&&T.profStatus===1)?0.85:0.5;
+  if(X.favClub(s,T))base*=3;
+  if(cur){
+    const riv=T.id===cur.rival[0]||T.id===cur.rival[1]||T.id===cur.rival[2];
+    if(cur!==T&&(riv||X.f4b02e0(T,cur))){
+      const OF=X.oldFirm,L=s.Loy;let m;
+      if((T.id===OF[0]||T.id===OF[1])&&(cur.id===OF[0]||cur.id===OF[1]))m=0.5-0.025*L;
+      else if(T.nation.id===X.natId.ITALY)m=1-L*0.0166666666666667;
+      else if(riv&&T.division===cur.division){m=Math.abs(T.rep-cur.rep)<1250?0.75-0.025*L:0.8-L*0.0166666666666667;}
+      else m=0.85-0.025*L;
+      base*=m;
+    }else{
+      const tn=T.nation.id,CRO=X.natId.CROATIA,YUG=X.natId.YUGOSLAVIA;
+      if(tn===YUG&&cur.nation.id===CRO&&s.nat1.id===CRO)base*=0.05;
+      else if(tn===CRO&&cur.nation.id===YUG&&s.nat1.id===YUG)base*=0.1;
+    }}
+  if(!isMgr(job)){if(X.mgrFavours(T.manager,s))base*=2;if(X.mgrDislikes(T.manager,s))base*=0.33;}
+  if(cur){if(X.mgrDislikes(cur.manager,s))base*=2;if(X.mgrFavours(cur.manager,s))base*=0.5;}
+  if(s.P&&X.unavailable(s))return 0;
+  if(c){const b44=c.b44<<24>>24;base*=1-0.0025*b44;}
+  // what he does now
+  switch(cj){
+    case 1:base*=0.01;break;
+    case 2:case 3:case 4:base*=(job===5&&T.rep>=6000)?0.5:0.01;break;
+    case 5:case 12:base*=cur?0.45:0.65;break;
+    case 6:case 13:base*=1.5;break;
+    case 7:case 14:base*=2.2;break;
+    case 8:case 15:base*=amb*0.05+0.8;break;
+    case 9:case 10:break;
+    case 16:base*=10/Math.max(1,amb);break;
+    default:base*=10;
+  }
+  // the job he would do
+  switch(job){
+    case 0:return 0;
+    case 1:base*=10;break;
+    case 2:case 3:case 4:base*=1.17647058823529;break;
+    case 5:case 12:base*=2.22222222222222;if(isMgr(cj))base*=1.5;break;
+    case 6:case 13:base*=0.5;if(isMgr(cj))base*=0.4;break;
+    case 7:case 8:case 14:case 15:base*=0.4;if(isMgr(cj))base*=0.4;break;
+    case 9:case 10:base*=(cj===9||cj===10)?0.4:0.25;if(s.P)base*=0.25;if(isMgr(cj))base*=0.4;break;
+    default:base*=0.1;if(isMgr(cj))base*=0.4;
+  }
+  if(X.dbgs)X.dbgs('jobs',base);
+  if(cur&&isMgr(cj)){const hm=X.humanTbl(cur);if(hm&&hm.w8+500*(s.Loy+s.Det)+hm.w6<8000)base*=1.4;}
+  // target club
+  const ta=attr(X,s,T,st,job,true);
+  const A2=w16(trunc(ta.A*1.5-5000));
+  if(T.nation)base*=langMult(X,s,T,A2);
+  if(X.dbgs)X.dbgs('tlang',base,{A:ta.A,A2});
+  // working abroad
+  let foreignOk=false;
+  if(cur){if(T.nation&&!X.isForeign(s,T.nation,1))foreignOk=true;else if(cur.nation===T.nation)foreignOk=true;}
+  if(!foreignOk){
+    const M=T.manager;let mild=false;
+    if(!isMgr(job)&&M&&M.nat1&&!X.isForeign(s,M.nat1,1))mild=true;
+    if(mild){const t={2:.85,3:.85,4:.85,5:.01,6:.75,7:.65,8:.65,9:.5,10:.5,11:.01,12:.01,13:.75,14:.65,15:.65}[job];base*=t==null?0.01:t;}
+    else{const t={2:.25,3:.25,4:.25,5:.3,6:.225,7:.2,8:.2,9:.2,10:.2,11:.001,12:.3,13:.225,14:.2,15:.2}[job];base*=t==null?0.001:t;}
+  }
+  let v7c=1,B,n2c=0,dvc=0;
+  if(!cur){base*=2.5;n2c=nn(s.nat1);const P=w16(trunc((s.np.worldRep+s.np.curRep+s.np.homeRep)/3));B=w16(trunc(P*1.5-5000));}
+  else{
+    const D=dayDiff(s.joined,X.today);
+    if(D<(s.Loy+8)*15)return 0;
+    let t=trunc(trunc(D*D/20)/Math.max(1,s.Loy+6));
+    if(t<0)return 0;if(t>400)t=400;else if(t===0)return 0;
+    v7c=t*0.0025;
+    const ca=attr(X,s,cur,st,job,false);n2c=ca.n2;dvc=ca.dv;
+    B=w16(trunc(ca.A*1.5-5000));
+    if(cur.nation)base/=langMult(X,s,cur,B);
+    if(X.dbgs)X.dbgs('cdiv',base,{A:ca.A,B,v7c});
+  }
+  if(!T.division||T.division.id===X.g9cf764)base*=0.1;
+  const P=trunc((s.np.worldRep+s.np.curRep+s.np.homeRep)/3);
+  const v24=1+0.000125*(T.rep-P);
+  let x;
+  if(A2>B)x=(A2-B)*(amb*0.0877192982456140+0.75);
+  else if(!isMgr(job))x=(A2-B)*1.5;
+  else if(base>10){const f=Math.min(1,Math.max(0.1,1.1-base*0.01));x=f*(A2-B);}
+  else x=A2-B;
+  if(x>0&&v7c<1){const m=Math.min(x*0.02,100);base*=(m+(150-m)*v7c)*0.00666666666666667;}
+  if(!isMgr(cj)&&isMgr(job)&&x<0){
+    if(cj===8||cj===15||cj===6)x*=Math.max(0.4,1-0.04*base);else x*=Math.max(0.2,1-0.1*base);}
+  let F=x*0.000222222222222222+1;if(F<0.001)F=0.001;
+  let R=base*F;if(X.dbgs)X.dbgs('F',F,{x,A2,B,base});
+  if(cur){
+    if(n2c!==ta.n2){const d=Math.max(dvc,500);let r=(n2c*ta.dv)/(d*ta.n2);r=Math.min(10,Math.max(0.01,r));R*=r;
+      if(T.nation.continent!==cur.nation.continent&&r<1)R*=0.2;}
+    else{const E=X.natId.CONT_9cfa10;
+      if(s.nat1.continent===E&&T.nation.continent!=null&&T.nation.continent!==E&&T.nation.continent!==cur.nation.continent)R*=0.4;}}
+  base=R*v24;
+  if(!a3||base<1.75)return base;
+  // wage step (0x84662e)
+  const fin=X.finance(T);if(!fin)return 0;
+  const W=staffWage(X,s,T,job);
+  let k=3.5/Math.max(0.1,base);if(k<0.9)k=0.9;
+  const W2=k*W;const bud=staffBudget(X,fin,job);
+  let top=W2,b=base;
+  if(W2>bud&&W2>0){b=bud/W2*base;top=bud;}
+  if(!c)return b;
+  let q=top/Math.max(c.wage,10);
+  if(q<0.1)return b;
+  if(q>10)return b*10/k;
+  if(q>=1)return b*q/k;
+  return b;
+}
+
+// 0x864550 wage demand, non-player staff path (cases by his current job), then the shared tail 0x8659f0
+function staffWage(X,s,T,job){
+  const k0=X.contractOf(s);const wc=(k0&&k0.type%64!==5)?X.club(k0.club):null;
+  const idf=f32(s.id/X.staffCount);const age=s.ageByte;
+  let tier=(trunc(T.rep/500)+1)<<24>>24;
+  if(wc&&T.profStatus===2){tier--;if(tier<1)tier=1;else if(tier>4)tier=4;}
+  let jb;
+  if(wc&&s.job)jb=s.job;else if(s.natTeamId>=0&&s.natJob)jb=s.natJob;else if(s.job)jb=s.job;else if(s.P)jb=11;else jb=s.natJob||9;
+  const KM={5:[2.5e-8,25000],6:[1e-8,10000],7:[1e-8,10000],8:[5e-9,5000],9:[1e-9,1000],10:[1e-9,1000]}[jb];
+  let W;
+  if(!KM)W=1000;
+  else{
+    const t1=C=>trunc(C.rep/500)+1;
+    if(wc&&t1(wc)>tier)tier=t1(wc);
+    else if(s.np&&s.natTeamId>=0&&s.natJob!==11){const N=X.club(s.natTeamId);if(N&&t1(N)>tier)tier=t1(N);}
+    let v;if(s.np){const r=s.np.curRep;v=r*r*r*KM[0];}else v=(idf*4+1)*KM[1]*0.0001;
+    W=f32(tier*v*0.25);
+    const far=()=>wc&&wc!==T&&trunc(wc.rep/500)+4>tier;
+    const tail=()=>{if(!(job===11||job===6)&&W>25000)W=150000;};
+    switch(jb){
+      case 5:if(W<750)W=750;else if(W>25000)W=150000;break;
+      case 6:if(W<500)W=500;
+        if(wc&&wc!==T){if(!(job===11||job===6)||far())W=150000;else if(W<2500)W=f32(W*1.35);}else tail();break;
+      case 7:if(W<500)W=500;if(far())W=150000;else tail();break;
+      case 8:if(W<275)W=275;else if(W>5000)W=5000;if(!(job===6||job===11)&&far())W=150000;break;
+      case 9:if(W<250)W=250;else if(W>1000)W=1000;break;
+      case 10:if(W<200)W=200;else if(W>1000)W=1000;break;
+    }
+  }
+  return INTR.wageTail(X,s,T,W,{age,tier,wc,P:null});
+}
+// 0x597db0 what club (finance record fin) will pay a new member of staff in job
+function staffBudget(X,fin,job){
+  const C=X.club(fin.club);if(!C||C.profStatus===3)return 0;
+  const R50=w16(trunc(C.rep/50));
+  let W={5:35000,6:35000,7:35000,8:20000,9:1500,10:1000}[job]||750;
+  const N=C.nation;
+  if(N){let n=N.b7e<<24>>24;if(n<1)n=1;else if(n>3)n=3;const b85=N.b85<<24>>24;
+    W=trunc(b85/(20*n)*W);
+    if(n===1){const c=N.code;
+      const soft=(f0,th)=>{let f=f0;if(R50>10*b85){const d=b85<1?1:b85;f=R50/d*0.1*f0;}if(W>th){f=Math.min(f,1);W=trunc((W-th)*f+th);}};
+      if(c==='ENGLAND'||c==='ITALY'||c==='SPAIN'){if(C.rep>7250)W=trunc(W*1.05);}
+      else if(c==='JAPAN'){}
+      else if(c==='UNITED_STATES'){if(W>1750)W=trunc((W-1750)*0.75+1750);}
+      else if(['GERMANY','FRANCE','SCOTLAND','HOLLAND'].includes(c))soft(0.75,2500);
+      else if(['SWEDEN','DENMARK','BELGIUM','PORTUGAL'].includes(c))soft(0.75,1250);
+      else soft(0.3,750);}
+    if(C.division)W=trunc(C.division.rep*W*0.2);}
+  else W=trunc(W*0.25);
+  const fs=X.finStatus(fin);
+  if(fs===-2)W=trunc(W*0.75);else if(fs===-1)W=trunc(W*0.95);else if(fs===1)W=trunc(W*1.5);else if(fs===2)W=W*2;
+  if(fin.f14<W)W=fin.f14;
+  const lim={5:[35000,1750],6:[20000,500],7:[20000,500],8:[7500,250],9:[2000,125],10:[1500,125]}[job]||[1000,125];
+  if(W>lim[0])return lim[0];if(W<lim[1])return lim[1];
+  return Math.min(W,250000);
+}
+SINT.wage=staffWage;SINT.budget=staffBudget;
+SINT.score=staffScore;
+})();
+//=SINT;
 
 /* ---------- Regens (CM 01/02) ----------
    The save keeps the starting database's people in the same order. When the game creates a regen it writes him into a
@@ -1896,10 +2151,10 @@ function renderSettings(root){
       h('p',{class:'small mute'},'This tool only reads your files. It never changes anything in your game folder, and nothing is uploaded.')));}
 function renderAbout(root){
   const B=(...k)=>h('b',null,...k),li=(...k)=>h('li',null,...k),P=(...k)=>h('p',null,...k);
-  const IDS={'Quick start':'qs','The numbers: what they mean':'nm','Scout tab':'sc','Regens tab':'rg','Assistant Manager tab':'am','Shortlist':'sl','Settings':'st','Known limits':'lm','Troubleshooting':'tr','About':'ab','Thanks and acknowledgements':'th'};
+  const IDS={'Quick start':'qs','The numbers: what they mean':'nm','Scout tab':'sc','Regens tab':'rg','Assistant Manager tab':'am','Staff tab':'sf','Shortlist':'sl','Settings':'st','Known limits':'lm','Troubleshooting':'tr','About':'ab','Thanks and acknowledgements':'th'};
   const sec=(t,...k)=>h('div',{class:'panel doc',id:'doc-'+IDS[t]},h('h3',null,t),...k);
   const tbl=(head,rows)=>h('table',{class:'t'},h('thead',null,h('tr',null,head.map(x=>h('th',{style:'cursor:default'},x)))),h('tbody',null,rows.map(r=>h('tr',null,r.map((c,i)=>h('td',{style:i===0?'font-weight:600':''},c))))));
-  const jump=[['Quick start','qs'],['The numbers','nm'],['Scout tab','sc'],['Regens','rg'],['Assistant Manager','am'],['Shortlist','sl'],['Settings','st'],['Known limits','lm'],['Troubleshooting','tr'],['About','ab'],['Thanks','th']];
+  const jump=[['Quick start','qs'],['The numbers','nm'],['Scout tab','sc'],['Regens','rg'],['Assistant Manager','am'],['Staff','sf'],['Shortlist','sl'],['Settings','st'],['Known limits','lm'],['Troubleshooting','tr'],['About','ab'],['Thanks','th']];
   root.append(
     h('div',{class:'panel doc'},h('h3',null,'Introduction'),
       h('p',{class:'byline'},'Created by ',XL('RobertoLarcos_6','@RobertoLarcos_6'),' · Contact and updates on X · ',coffeeBtn('coffee inl','☕ Buy me a coffee')),
@@ -1933,6 +2188,16 @@ function renderAbout(root){
         li(B('Role finder.'),' Pick a position to rank every player there. It adds Rating @slot, Penalty @slot and Upgrade @slot (needs Your club).')),
       P('Click a column heading to sort. Click a name for the full player window, laid out like the game\'s profile screen with the hidden attributes below. Use ',B('★'),' to shortlist, the ',B('⇄'),' boxes to compare players, and ',B('Export CSV'),' for a spreadsheet.'),
       P(B('Build your own view.'),' Drag a column heading left or right to move it. ',B('Columns…'),' adds or removes columns and ',B('Views'),' saves and loads your own layouts. ',B('Save filter'),' keeps a set of filters for next time.')),
+    sec('Staff tab',
+      P('Every coach, assistant manager, physio and scout in the save (and free agents), scored for each job out of 100% on the attributes the game uses for that job. Attributes are shown 1 to 20, as in the game.'),
+      tbl(['Job','What goes into it'],[
+        ['Coach','Coaching Outfield Players 75%: it counts in every outfield training area and in how much players grow. Working With Youngsters 15%: it takes over part of that for under-23s. Tactics 10%: only Tactics training uses it.'],
+        ['GK coach','Coaching Goalkeepers: the only staff attribute Goalkeeping training uses.'],
+        ['Assistant','Coaching Outfield Players 80% and Working With Youngsters 20%: he counts as one of your coaches for how much players grow. His Judging Ability only decides whether he sends you training reports and speaks up during matches, so it is not scored.'],
+        ['Physio','Physiotherapy: the game uses it for injury recovery. Only your best physio counts.'],
+        ['Scout','Judging Ability and Judging Potential, half each.']]),
+      P(B('Best suited to'),' is the job he scores highest in. ',B('Upgrade'),' is how many points better he is than your weakest person in that job (for physios, your best one, as only the best counts), so a plus means signing him really improves your staff. The line above the table shows who you have to beat. ',B('Interested'),' is the game\'s own check for staff, worked out for Your club, the same way as for players.'),
+      P(B('How sure is this?'),' Which attributes count for each job comes from the game\'s code. How they are shared out (75/15/10 and so on) is my judgement. I could not find where the game reads a scout\'s judging, so the Scout score is the least certain. Motivating, Man Management and Discipline are shown but not scored: I found no training, growth or injury use for them.')),
     sec('Regens tab',
       P(B('What a regen is.'),' A player the game created during your career to replace one who left (usually a retirement). He gets a new name, date of birth and attributes.'),
       P(B('What the tool does.'),' It finds every regen in your save and shows the player he replaced, with his club, CA and PA in the starting database, so you can hunt for the regens of great players. It needs staff.dat, first_names.dat, second_names.dat and common_names.dat from the game\'s Data folder, added once.'),
@@ -1990,7 +2255,7 @@ function renderAbout(root){
         h('pre',{class:'dirlist'},'Championship Manager 01-02\\YourSave.sav\nChampionship Manager 01-02\\Data\\staff.dat\nChampionship Manager 01-02\\Data\\first_names.dat\nChampionship Manager 01-02\\Data\\second_names.dat\nChampionship Manager 01-02\\Data\\common_names.dat'))),
     sec('About',
       P(B('Version '+TOOL_VERSION),' (December 2026). The first CM 01/02 version, built from the CM 97/98 tool.'),
-      h('details',{class:'fold'},h('summary',null,'Version history'),h('ul',null,li(B('v'+TOOL_VERSION),' (December 2026): first release. Scout with engine Ratings and hidden attributes, the game\'s own Interested check, Assistant Manager with injuries, bans, condition, cup-tied players, European squad and international duty from the save, tactic arrows, league reference, and a Regens tab that traces every regen to the player he replaced.'))),
+      h('details',{class:'fold'},h('summary',null,'Version history'),h('ul',null,li(B('v'+TOOL_VERSION),' (December 2026): first release. Scout with engine Ratings and hidden attributes, the game\'s own Interested check, Assistant Manager with injuries, bans, condition, cup-tied players, European squad and international duty from the save, tactic arrows, league reference, and a Regens tab that traces every regen to the player he replaced.'),li(B('24 December 2026'),': new Staff tab (coaches, assistants, physios and scouts scored per job, Interested, Upgrade on your weakest). Assistant Manager squad table gains Potential Rating and a First team / Reserves column and filter.'))),
       P('Created by ',XL('RobertoLarcos_6','@RobertoLarcos_6'),'. Contact and updates on X. If the tool helps you, you can ',coffeeBtn('coffeelink','buy me a coffee'),'.'),
       P('A fan-made tool. Not affiliated with or endorsed by the game\'s publisher or developer. The engine scoring is a port of the game\'s own routines, checked against the original program. Everything runs in your browser.')),
     sec('Thanks and acknowledgements',
@@ -2064,11 +2329,11 @@ function render(){
   const root=$('#view');root.replaceChildren();scoutBox=null;
   if(!W){hd.append(h('span',{class:'status'},'No save loaded'));$('#tabs').replaceChildren();showLoader();return;}
   hd.append(h('span',{class:'status'},W.file+' · '+W.players.length.toLocaleString('en-GB')+' players · '+gameDateText(W.gameDate)),h('div',{class:'hd-right'},coffeeBtn('coffee hc'),h('button',{class:'b ldbtn',title:'After saving again in the game: read your latest save, keeping your club, tab, filters and shortlist. If your browser cannot re-open the file by itself (Chrome blocks this inside Program Files), choose the save in the box that opens. You can also drop a save anywhere on the page.',onclick:e=>reloadSave(e.currentTarget)},'Reload save'),h('button',{class:'b ldbtn',onclick:()=>{S.world=null;render();}},'Load another save')));
-  const tabs=[['scout','Scout'],['squad','Assistant Manager'],['regens','Regens'],['short','Shortlist ('+S.short.size+')'],['settings','Settings'],['about','Instructions & About']];
+  const tabs=[['scout','Scout'],['squad','Assistant Manager'],['regens','Regens'],['staff','Staff'],['short','Shortlist ('+S.short.size+')'],['settings','Settings'],['about','Instructions & About']];
   $('#tabs').replaceChildren(...tabs.map(([k,l])=>h('button',{class:S.tab===k?'on':'','data-k':k,onclick:()=>{S.tab=k;S.page=0;render();}},l)));
   root.append(h('datalist',{id:'clubs'},[...new Set(W.players.map(p=>p.club).filter(Boolean))].sort().map(c=>h('option',{value:c}))));
   if(S.tab==='scout')renderScout(root);else if(S.tab==='short')renderShort(root);else if(S.tab==='settings')renderSettings(root);else if(S.tab==='about')renderAbout(root);
-  else if(S.tab==='squad')renderSquad(root);else renderRegens(root);}
+  else if(S.tab==='squad')renderSquad(root);else if(S.tab==='staff')renderStaff(root);else renderRegens(root);}
 const ENG_W_DEFAULT=JSON.parse(JSON.stringify(ENG.W));if(S.cfg.weights&&!S.cfg.w7){delete S.cfg.weights;}S.cfg.w7=1;store.set('cfg',S.cfg);if(S.cfg.weights){for(const t in S.cfg.weights)ENG.W[t]=S.cfg.weights[t];}if(S.cfg.penDamp!=null)ENG.setPenDamp(S.cfg.penDamp);
 buildCols();
 document.addEventListener('DOMContentLoaded',render);
@@ -2406,15 +2671,17 @@ function refreshSquad(){
   /* squad table (97/98 layout) */
   const sf=S.amSf||(S.amSf={name:'',grp:'',caMin:'',ageMax:'',role:'',fitMin:'',hideOut:false,sort:{id:'pos',dir:1}});
   const GRP=['GK','D','DM','M','AM','F'];
+  // staff +0x5E PlayingSquad: bit 1 = club senior squad, bit 2 = reserves (4/8 = national squads)
+  const sqTeam=p=>{const v=p.playSq||0;return v&1?'First team':v&2?'Reserves':'';};
   const grp=p=>{if(isGKp(p))return 0;const P=p.pos;const L=[['SW',1],['D',1],['DM',2],['WB',2],['M',3],['AM',4],['F',5]];let b=1,bv=-1;for(const [k,g] of L)if((P[k]||0)>bv){bv=P[k]||0;b=g;}return b;};
   const KEY=[['Head','Heading'],['Pace','Pace'],['Pass','Passing'],['Posi','Positioning'],['Str','Strength'],['Tech','Technique'],['Tack','Tackling'],['Det','Determination'],['Adapt','Adaptability'],['OTB','Off the Ball']];
   const av=(p,k)=>PERS[k]?p.hid[k]:screenVal(p,k);
   const FITS=ROLE_FITS.filter(([w])=>w!=='GK');const FSH=ROLE_SHORT;
   const SQC=[{id:'out',t:'out',nosort:true},{id:'name',t:'Name',get:p=>p.last+p.first},{id:'age',t:'Age',get:p=>p.age==null?-1:p.age,num:true},
-    {id:'pos',t:'Positions',get:p=>grp(p)*1000+(1000-(p.rating||0)),tip:'Sorted by position group (GK, D, DM, M, AM, F), then Rating'},
+    {id:'team',t:'Squad',get:p=>sqTeam(p),tip:'Which squad the game has him in: First team or Reserves (as on the game\'s squad screen)'},{id:'pos',t:'Positions',get:p=>grp(p)*1000+(1000-(p.rating||0)),tip:'Sorted by position group (GK, D, DM, M, AM, F), then Rating'},
     {id:'cond',t:'Cond',get:p=>{const z=S.world.status&&S.world.status.get(p.id);return z&&z.inj?-1:(amCond(p)==null?100:amCond(p));},num:true,tip:'Physical condition as the game shows it (Inj = injured). The best available 11 avoids players under 90% and prefers those at 95% or more.'},
     {id:'ca',t:'CA',get:p=>p.ca,num:true},{id:'pa',t:'PA',get:p=>p.pa,num:true},
-    {id:'eng',t:'Rating',get:p=>p.rating||0,num:true,tip:'Engine Rating (CA and position penalty included) on his best position, as in the Scout tab'},{id:'engsl',t:'Best position',get:p=>bestLabel(p)}]
+    {id:'eng',t:'Rating',get:p=>p.rating||0,num:true,tip:'Engine Rating (CA and position penalty included) on his best position, as in the Scout tab'},{id:'engsl',t:'Best position',get:p=>bestLabel(p)},{id:'pot',t:'Pot. Rating',get:p=>p.potRating||0,num:true,tip:'Potential Rating: his Rating at his best position if his CA reached his PA, as in the Scout tab'}]
     .concat(FITS.map(([w,l])=>({id:'f_'+w,t:FSH[w]+' fit',get:p=>isGKp(p)?-1:(roleFit(p,w)||0),num:true,fit:w,tip:'Role fit: how well his attributes suit '+l.toLowerCase()+' play, ignoring CA'})))
     .concat(KEY.map(([k,l])=>({id:'a_'+k,t:k,get:p=>av(p,k),num:true,tip:l})))
     .concat([{id:'value',t:'Value ≈',get:p=>p.value||0,num:true},{id:'wage',t:'Wage',get:p=>p.wage||0,num:true},{id:'end',t:'Contract',get:p=>p.endY||0,num:true}]);
@@ -2422,7 +2689,7 @@ function refreshSquad(){
   function drawRows(){
     const filt=squad.concat(lentOut).filter(p=>{
       if(sf.name&&!p.name.toLowerCase().includes(sf.name.toLowerCase()))return false;
-      if(sf.grp!==''&&grp(p)!==Number(sf.grp))return false;
+      if(sf.grp!==''&&grp(p)!==Number(sf.grp))return false;if(sf.team&&sqTeam(p)!==sf.team)return false;
       if(sf.caMin!==''&&p.ca<Number(sf.caMin))return false;
       if(sf.ageMax!==''&&p.age>Number(sf.ageMax))return false;
       if(sf.role&&sf.fitMin!==''&&(isGKp(p)||(roleFit(p,sf.role)||0)<Number(sf.fitMin)))return false;
@@ -2437,8 +2704,8 @@ function refreshSquad(){
             loanIn?h('span',{class:'tag loan',style:'margin-left:6px',title:'On loan from '+((S.world.clubs[p.loan.from]||{}).name||'another club')+'. Counts in this squad.'},'On loan'):null,
             lent?h('span',{class:'tag loan',style:'margin-left:6px',title:'Out on loan at '+p.club+'. Not available to this club.'},'On loan'):null,
             fgn(p),u&&u!=='Marked out'?h('span',{class:'tag bad',style:'margin-left:6px',title:u},amOutShort(u)):null),
-          h('td',{class:'num'},p.age==null?'':p.age),h('td',null,posEl(p)),(()=>{const td=condTd(p);td.className=td.className.replace(/\bc\b/,'num');return td;})(),
-          h('td',{class:'num'},p.ca),h('td',{class:'num'},p.pa),h('td',{class:'num '+ratCls(p.rating)},pct(p.rating)),h('td',null,bestLabel(p)),
+          h('td',{class:'num'},p.age==null?'':p.age),h('td',null,(()=>{const t=sqTeam(p);return t?h('span',{class:'tag '+(t==='First team'?'good':'mute')},t):'';})()),h('td',null,posEl(p)),(()=>{const td=condTd(p);td.className=td.className.replace(/\bc\b/,'num');return td;})(),
+          h('td',{class:'num'},p.ca),h('td',{class:'num'},p.pa),h('td',{class:'num '+ratCls(p.rating)},pct(p.rating)),h('td',null,bestLabel(p)),h('td',{class:'num '+ratCls(p.potRating)},pct(p.potRating)),
           FITS.map(([w])=>{if(isGKp(p))return h('td',{class:'num mute'},'N/A');const v=roleFit(p,w);return h('td',{class:'num '+(v==null?'':fitCls(v))},v==null?'':pct(v));}),
           KEY.map(([kk])=>h('td',{class:'num'},av(p,kk))),h('td',{class:'num'},money(p.value)),h('td',{class:'num'},wageStr(p.wage)),h('td',null,p.endY||''));}))));}
   drawRows();
@@ -2446,10 +2713,11 @@ function refreshSquad(){
   const filters=h('div',{class:'row',style:'align-items:flex-end;margin-bottom:8px'},
     h('label',{class:'f'},'Name',sIn('name','search…',130)),
     h('label',{class:'f'},'Position group',h('select',{onchange:e=>{sf.grp=e.target.value;drawRows();}},h('option',{value:''},'All'),GRP.map((g,i)=>h('option',{value:i,selected:String(i)===String(sf.grp)},g)))),
+    h('label',{class:'f',title:'First team or Reserves, as the game has him'},'Squad',h('select',{onchange:e=>{sf.team=e.target.value;drawRows();}},[['','All'],['First team','First team'],['Reserves','Reserves']].map(([v,l])=>h('option',{value:v,selected:(sf.team||'')===v},l)))),
     h('label',{class:'f'},'CA min',sIn('caMin','',56)),h('label',{class:'f'},'Age max',sIn('ageMax','',56)),
     h('label',{class:'f'},'Fit filter',h('span',{class:'row'},h('select',{onchange:e=>{sf.role=e.target.value;drawRows();}},h('option',{value:''},'role…'),FITS.map(([w,l])=>h('option',{value:w,selected:w===sf.role},l))),h('input',{type:'text',value:sf.fitMin,placeholder:'min',style:'width:56px',oninput:e=>{sf.fitMin=e.target.value;drawRows();}}))),
     h('label',{style:'font-size:13px;align-self:flex-end'},h('input',{type:'checkbox',checked:sf.hideOut,onchange:e=>{sf.hideOut=e.target.checked;drawRows();}}),' hide "out" players'),
-    h('button',{class:'b',onclick:()=>{Object.assign(sf,{name:'',grp:'',caMin:'',ageMax:'',role:'',fitMin:'',hideOut:false});refreshSquad();}},'Reset filters'));
+    h('button',{class:'b',onclick:()=>{Object.assign(sf,{name:'',grp:'',team:'',caMin:'',ageMax:'',role:'',fitMin:'',hideOut:false});refreshSquad();}},'Reset filters'));
   const squadTbl=h('div',{class:'panel'},h('h3',null,'Squad ('+squad.length+')'+(lentOut.length?' + '+lentOut.length+' on loan out':'')),
     h('div',{class:'small mute',style:'margin-bottom:6px'},'Click a column heading to sort; the default is by position group (GK, D, DM, M, AM, F). Injuries, bans, condition and international duty come from the save. Tick "out" for anyone else you do not want picked and the best 11 recalculates.'),filters,rowsBox);
   const depth=amDepth(squad,res);
@@ -2594,5 +2862,122 @@ async function loadGpf2(file,info){const W=S.world;try{const g=new DataView(awai
     if(!W.regens||!W.regens.ok){info.replaceChildren(h('div',{style:'color:var(--bad)'},'Add the Data files first.'));return;}
     await rgHistory(W,seed);S.page=0;render();}
   catch(e){console.error(e);info.replaceChildren(h('div',{style:'color:var(--bad)'},'Could not read that file. '+(e.message||e)));}}
+
+/* ---------- Staff tab: scout coaches, assistants, physios and scouts ----------
+   Attributes: Coaching, Coaching GKs, Judging Ability, Judging Potential, Man Management, Motivating, Physiotherapy and
+   Tactics are stored relative to the person's CA; the game shows them through 0x544410:
+   t = (CA + 2*raw)*0.05 + 10, shown = trunc((0.1*t*t + t)/3 + 0.5), kept within 1..20. The rest are stored as shown.
+   What the game uses (traced in cm0102.exe):
+   - Coaches: training (0x8b2880) and lasting growth (0x5d3939). Coaching Outfield Players counts in every outfield training
+     area and in growth; Working With Youngsters replaces part of it for under-23s; Tactics only in Tactics training;
+     Coaching Goalkeepers only in Goalkeeping training.
+   - Assistant manager: counts as a coach in growth. Judging Ability only gates his training-report news (0x5cf32e: player rep > 2750, JA > rand 25, CA > rand 400)
+     and an in-match message (0x6d1dba / 0x6d1ed6, with Discipline > 5). No effect on growth, training or results found.
+   - Physio: injury recovery uses the BEST of the club's physios' Physiotherapy (0x62d250, 0x696b10).
+   - Scouts: no direct read of their judging found, so the Scout score is a judgement call. */
+const ST_REL=new Set(['Coaching','CoachGK','Judgement','JudgingPot','ManHandling','Motivating','Physio','Tactics']);
+function stShown(np,k){const raw=np.at[k];if(!ST_REL.has(k))return Math.max(1,Math.min(20,raw));
+  const t=(np.CA+2*raw)*0.05+10;let v=(0.1*t*t+t)/3+0.5;if(v<=1)v=1;else if(v>20)v=20;return Math.trunc(v);}
+const ST_ATTR=[['Coaching','CO','Coaching Outfield Players'],['Youngsters','WWY','Working With Youngsters'],['CoachGK','GK','Coaching Goalkeepers'],['Tactics','Tac','Tactics'],
+  ['Judgement','JA','Judging Ability'],['JudgingPot','JP','Judging Potential'],['Motivating','Mot','Motivating'],['ManHandling','MM','Man Management'],['Discipline','Disc','Discipline'],['Physio','Phys','Physiotherapy']];
+const ST_JOBS=[
+  {k:'coach',l:'Coach',jobs:[8],f:a=>0.75*a.Coaching+0.15*a.Youngsters+0.10*a.Tactics,
+    tip:'Coach: Coaching Outfield Players 75% (it counts in every outfield training area and in lasting growth), Working With Youngsters 15% (growth of under-23s), Tactics 10% (Tactics training only). The attributes are the ones the game uses; the shares are my judgement.'},
+  {k:'gk',l:'GK coach',jobs:[8],f:a=>a.CoachGK,tip:'Goalkeeping coach: Coaching Goalkeepers, the only staff attribute Goalkeeping training uses.'},
+  {k:'asst',l:'Assistant',jobs:[6],f:a=>0.8*a.Coaching+0.2*a.Youngsters,
+    tip:'Assistant manager: Coaching Outfield Players 80% and Working With Youngsters 20%, because he counts as one of your coaches for how much players grow. His Judging Ability only decides whether he sends you training reports and speaks up during matches, so it is shown but not scored. The shares are my judgement.'},
+  {k:'physio',l:'Physio',jobs:[10],f:a=>a.Physio,tip:'Physio: Physiotherapy, which the game uses for injury recovery. Only your best physio counts, so Upgrade compares with your best one.'},
+  {k:'scout',l:'Scout',jobs:[9],f:a=>(a.Judgement+a.JudgingPot)/2,tip:'Scout: Judging Ability and Judging Potential, half each. I could not find where the game reads a scout\'s judging, so this one is a judgement call.'}];
+const JOB_NAME={0:'None',5:'Manager',6:'Assistant manager',7:'Reserve manager',8:'Coach',9:'Scout',10:'Physio',16:'Retired',17:'Media pundit'};
+const STF={list:null,w:null,int:null,intClub:null,busy:false,sort:{id:'best',dir:-1},page:0,
+  f:{name:'',nation:'',suit:'',cur:'',ageMax:'',wageMax:'',interested:false,free:false,upg:false}};
+function staffList(){const W=S.world;if(STF.w===W&&STF.list)return STF.list;const X=W.ix;const out=[];
+  for(let i=0;i<X.staffCount;i++){const s=X.staff(i);if(!s||!s.np||s.playerIdx>=0)continue;if(s.job>=1&&s.job<=4)continue;if(s.job===17)continue;
+    const a={};for(const [k] of ST_ATTR)a[k]=stShown(s.np,k);
+    const r={};for(const j of ST_JOBS)r[j.k]=Math.round(j.f(a)/20*100);
+    let best=ST_JOBS[0];for(const j of ST_JOBS)if(r[j.k]>r[best.k]||(r[j.k]===r[best.k]&&j.jobs.includes(s.job)))best=j;
+    const c=X.contractOf(s);const C=s.clubId>=0?W.clubs[s.clubId]:null;
+    out.push({s,id:s.id,name:staffName(s),age:s.dob&&s.dob.year>1900?s.ageByte:null,nation:s.nat1?s.nat1.name:'',club:C?C.name:'',clubId:C?C.id:-1,
+      job:s.job,jobL:C?(JOB_NAME[s.job]||'Other'):(s.job===16?'Retired':'Free agent'),a,r,best:best.k,bestR:r[best.k],
+      wage:c?c.wage:0,endY:c&&c.end&&c.end.year>1900?c.end.year:null});}
+  STF.list=out;STF.w=W;return out;}
+function staffName(s){const W=S.world;const X=W.ix;const r=X.staffNames?X.staffNames(s.id):null;if(r)return r;return '#'+s.id;}
+// the game's staff search "Interested" filter (0x807e89): world reputation no more than 5,000 above your club's, and the join check >= 3.15
+async function staffInterested(cid,onDone){if(STF.intClub===cid&&STF.int)return STF.int;if(STF.busy)return null;STF.busy=true;
+  const X=S.world.ix,T=X.club(cid),m=new Map(),L=staffList();let i=0;
+  await new Promise(res=>{const step=()=>{const t0=performance.now();
+    for(;i<L.length&&performance.now()-t0<30;i++){const p=L[i],s=p.s;if(p.clubId===cid){m.set(p.id,null);continue;}
+      if(s.np.worldRep>T.rep+5000){m.set(p.id,false);continue;}
+      const job=s.clubId>=0?s.job:(s.natTeamId>=0&&s.natJob!==11?s.natJob:s.job);
+      let v=null;try{v=SINT.score(X,s,T,job,1);}catch(e){}m.set(p.id,v!=null&&v>=3.15);}
+    if(i<L.length)setTimeout(step,0);else res();};step();});
+  STF.int=m;STF.intClub=cid;STF.busy=false;if(onDone)onDone();return m;}
+// your weakest person in that job (your best for physios, as only the best physio counts)
+function staffBench(cid){const L=staffList().filter(p=>p.clubId===cid);const b={};
+  for(const j of ST_JOBS){const mine=L.filter(p=>j.jobs.includes(p.job));if(!mine.length){b[j.k]=null;continue;}
+    const vals=mine.map(p=>p.r[j.k]);const v=j.k==='physio'?Math.max(...vals):Math.min(...vals);const who=mine.find(p=>p.r[j.k]===v);b[j.k]={v,who:who.name};}
+  return b;}
+async function renderStaff(root){const W=S.world;
+  if(!W.ix){root.append(h('div',{class:'panel'},'Reading staff…'));W.ix=await makeCtx(W.sv,INT);await W.ix.loadTables();if(S.tab!=='staff')return;root.replaceChildren();}
+  if(!W.ix.staffNames){const first=W.names.first,second=W.names.second,common=W.names.common;const st=await W.sv.read('staff.dat');const dv=new DataView(st.buffer,st.byteOffset,st.byteLength);
+    W.ix.staffNames=id=>{const o=id*110;if(o+110>st.length)return null;const f=dv.getInt32(o+4,true),l=dv.getInt32(o+8,true),c=dv.getInt32(o+12,true);
+      if(c>=0&&common[c])return common[c];return ((first[f]?first[f]+' ':'')+(second[l]||'')).trim()||null;};}
+  const f=STF.f,cid=myClubId();const L=staffList();
+  const intOk=cid!=null&&STF.intClub===cid&&STF.int;
+  if(cid!=null&&!intOk&&!STF.busy)staffInterested(cid,()=>{if(S.tab==='staff')render();});
+  const bench=cid!=null?staffBench(cid):null;
+  const jobOf=p=>f.suit||p.best;
+  const upg=p=>{if(!bench||p.clubId===cid)return null;const b=bench[jobOf(p)];if(!b)return null;return p.r[jobOf(p)]-b.v;};
+  const num=v=>v===''||v==null||isNaN(Number(v))?null:Number(v);
+  const rows=L.filter(p=>{if(f.name&&!p.name.toLowerCase().includes(f.name.toLowerCase()))return false;
+    if(f.nation&&!p.nation.toLowerCase().includes(f.nation.toLowerCase()))return false;
+    if(f.suit&&p.best!==f.suit)return false;if(f.cur&&String(p.clubId<0?'free':p.job)!==f.cur)return false;
+    if(num(f.ageMax)!=null&&(p.age==null||p.age>num(f.ageMax)))return false;if(num(f.wageMax)!=null&&p.wage>num(f.wageMax))return false;
+    if(f.free&&p.clubId>=0)return false;if(cid!=null&&p.clubId===cid&&(f.interested||f.upg))return false;
+    if(f.interested&&(!intOk||STF.int.get(p.id)!==true))return false;
+    if(f.upg){const u=upg(p);if(u==null||u<=0)return false;}return true;});
+  const COLS=[{id:'name',t:'Name',get:p=>p.name},{id:'age',t:'Age',get:p=>p.age==null?-1:p.age,num:true},{id:'nation',t:'Nation',get:p=>p.nation},
+    {id:'club',t:'Club',get:p=>p.club||'~'},{id:'job',t:'Job now',get:p=>p.jobL,tip:'His job at his club now (Free agent = no club)'},
+    {id:'best',t:'Best suited to',get:p=>f.suit?p.r[f.suit]:p.bestR,num:true,tip:'The job he scores highest in, and that score'}]
+    .concat(ST_JOBS.map(j=>({id:'r_'+j.k,t:j.l,get:p=>p.r[j.k],num:true,tip:j.tip,job:j.k})))
+    .concat([{id:'upg',t:'Upgrade',get:p=>{const u=upg(p);return u==null?-999:u;},num:true,tip:'How many points better he is than your weakest '+(f.suit?'':'person in the job he is best suited to')+' (for physios, your best one, since only the best counts). Plus = a real improvement.'},
+      {id:'int',t:'Interested',get:p=>!intOk?0:STF.int.get(p.id)===true?1:0,num:true,tip:'Would he be interested in joining your club? The game\'s own check for staff, worked out for Your club.'}])
+    .concat(ST_ATTR.map(([k,s,l])=>({id:'a_'+k,t:s,get:p=>p.a[k],num:true,tip:l+' (1 to 20, as the game shows it)'})))
+    .concat([{id:'wage',t:'Wage',get:p=>p.wage||0,num:true},{id:'end',t:'Contract',get:p=>p.endY||0,num:true}]);
+  const col=COLS.find(c=>c.id===STF.sort.id)||COLS[5];
+  const sorted=rows.slice().sort((x,y)=>{const u=col.get(x),w=col.get(y);const r=typeof u==='string'?u.localeCompare(w):u-w;return STF.sort.dir*r||y.bestR-x.bestR;});
+  const PG=100,pages=Math.max(1,Math.ceil(sorted.length/PG));if(STF.page>=pages)STF.page=pages-1;const slice=sorted.slice(STF.page*PG,STF.page*PG+PG);
+  const go=()=>{STF.page=0;render();};
+  const tin=(k,ph,w)=>h('input',{type:'text',value:f[k],placeholder:ph,style:'width:'+w+'px',onchange:e=>{f[k]=e.target.value.trim();go();}});
+  const sel=(k,opts)=>h('select',{onchange:e=>{f[k]=e.target.value;go();}},opts.map(([v,l])=>h('option',{value:v,selected:f[k]===v},l)));
+  const chip=(k,label,tip,dis)=>h('label',{class:'chip',title:tip},h('input',{type:'checkbox',checked:!!f[k],disabled:!!dis,onchange:e=>{f[k]=e.target.checked;go();}}),h('span',null,label));
+  const benchTxt=bench?ST_JOBS.map(j=>bench[j.k]?j.l+' '+bench[j.k].v+'% ('+bench[j.k].who+')':j.l+': none').join(' · '):'';
+  const filt=h('div',{class:'panel'},h('h3',null,'Find staff'),
+    h('div',{class:'small mute',style:'margin-bottom:8px'},'Every coach, assistant, physio and scout in the save, scored for each job on the attributes the game uses for it (hover a column heading for what goes into it). Set Your club in the Scout or Assistant Manager tab for Interested and Upgrade.'),
+    h('div',{class:'row',style:'align-items:flex-end;gap:10px;flex-wrap:wrap'},
+      h('label',{class:'f'},'Name',tin('name','search…',130)),h('label',{class:'f'},'Nation',tin('nation','any',110)),
+      h('label',{class:'f',title:'Only staff whose best job is this one. Their score and Upgrade are then for this job.'},'Best suited to',sel('suit',[['','Any']].concat(ST_JOBS.map(j=>[j.k,j.l])))),
+      h('label',{class:'f'},'Job now',sel('cur',[['','Any'],['8','Coach'],['6','Assistant manager'],['10','Physio'],['9','Scout'],['5','Manager'],['7','Reserve manager'],['free','Free agent']])),
+      h('label',{class:'f'},'Age max',tin('ageMax','',56)),h('label',{class:'f'},'Wage max (£/wk)',tin('wageMax','',80)),
+      h('button',{class:'b',onclick:()=>{Object.assign(f,{name:'',nation:'',suit:'',cur:'',ageMax:'',wageMax:'',interested:false,free:false,upg:false});go();}},'Reset filters')),
+    h('div',{class:'chips',style:'margin-top:8px'},
+      chip('interested',cid==null?'Interested in joining (set Your club)':(intOk?'Interested in joining':'Interested in joining (working it out…)'),'Only staff who would be interested in joining Your club, by the game\'s own check',cid==null||!intOk),
+      chip('upg','Upgrades only','Only staff better than your weakest in that job',cid==null),chip('free','Free agents only','Only staff without a club: no fee, no compensation')),
+    bench?h('div',{class:'small',style:'margin-top:8px'},h('b',null,'Your staff to beat: '),benchTxt):null);
+  const head=h('tr',null,COLS.map(c=>h('th',{class:c.num?'c':'',title:c.tip||'',onclick:()=>{if(STF.sort.id===c.id)STF.sort.dir*=-1;else STF.sort={id:c.id,dir:c.num?-1:1};render();}},c.t+(STF.sort.id===c.id?(STF.sort.dir>0?' ▲':' ▼'):''))));
+  const cls=v=>v>=75?'fg':v>=55?'fo':'fr';
+  const body=slice.map(p=>{const u=upg(p);const iv=intOk?STF.int.get(p.id):undefined;
+    return h('tr',{style:p.clubId===cid&&cid!=null?'background:rgba(80,140,255,.08)':''},
+      h('td',null,p.name),h('td',{class:'c'},p.age==null?'':p.age),h('td',null,p.nation),h('td',null,p.club||h('span',{class:'mute'},'none')),h('td',null,p.jobL),
+      h('td',null,h('span',{class:'tag'},ST_JOBS.find(j=>j.k===(f.suit||p.best)).l),' ',h('b',{class:cls(f.suit?p.r[f.suit]:p.bestR)},(f.suit?p.r[f.suit]:p.bestR)+'%')),
+      ST_JOBS.map(j=>h('td',{class:'c '+cls(p.r[j.k])},p.r[j.k]+'%')),
+      h('td',{class:'c'},u==null?h('span',{class:'mute'},p.clubId===cid&&cid!=null?'yours':'N/A'):h('b',{style:'color:var('+(u>0?'--good':'--bad')+')'},(u>0?'+':'')+u)),
+      h('td',{class:'c'},iv===true?h('span',{class:'tag good'},'Yes'):iv===false?h('span',{class:'mute'},'No'):h('span',{class:'mute'},'–')),
+      ST_ATTR.map(([k])=>h('td',{class:'c'},p.a[k])),h('td',{class:'c'},wageStr(p.wage)),h('td',{class:'c'},p.endY||''));});
+  const pager=h('div',{class:'row',style:'align-items:center;gap:10px;margin:6px 0'},
+    h('button',{class:'b',disabled:STF.page<=0,onclick:()=>{STF.page--;render();}},'‹ Prev'),
+    h('span',null,'Page '+(STF.page+1)+' of '+pages+'  ·  '+rows.length.toLocaleString('en-GB')+' staff'),
+    h('button',{class:'b',disabled:STF.page>=pages-1,onclick:()=>{STF.page++;render();}},'Next ›'));
+  root.append(filt,h('div',{class:'panel'},pager,h('div',{class:'scroll'},h('table',{class:'t'},h('thead',null,head),h('tbody',null,body)))));}
 
 </script></body></html>
