@@ -2240,7 +2240,7 @@ function renderAbout(root){
         li(B('Match.'),' Matched = the nationality agrees, as the game sets it. Matched, nation differs = same row but a different nationality. Not traced yet = he replaced an earlier regen who has since left.'),
         li(B('Via and career history.'),' Each save you load is remembered for that career, so a regen of a regen is traced back to the original player, with the earlier regens listed under Via. Load a save about once a season. An optional .gpf2 snapshot from Generated Players Finder can be added.')),
       P(B('Limits.')),
-      h('ul',null,li('If the starting database does not match the save, the tab switches itself off rather than guess.'),li('CA, PA and club are the replaced player\'s values in the starting database, not when he left.'))),
+      h('ul',null,li('If the starting database does not match the save, the tab switches itself off rather than guess.'),li('CA, PA and club are the replaced player\'s values in the starting database, not when he left.'),li('New players are left out: young free agents the game adds without replacing anyone (a batch when a new game starts, a few during the season). The Regen column shows them as New player.'))),
     sec('Assistant Manager tab',
       P('Choose your club, then set your formation. Sections run in this order:'),
       h('ol',null,
@@ -2354,8 +2354,11 @@ async function reloadSave(btn){const hd=S.handle;if(hd){try{let ok=hd.queryPermi
     const en=e.dataTransfer.items&&e.dataTransfer.items[0]&&e.dataTransfer.items[0].webkitGetAsEntry?e.dataTransfer.items[0].webkitGetAsEntry():null;
     if(en&&en.isDirectory){if(!S.world){alert('Load your save first, then add the Data folder on the Regens tab.');return;}
       const ents=await new Promise(res=>{const rd=en.createReader(),all=[];const step=()=>rd.readEntries(b=>{if(!b.length)return res(all);all.push(...b);step();},()=>res(all));step();});
-      const want=Object.values(RG_NEED);const fs=await Promise.all(ents.filter(x=>x.isFile&&want.includes(x.name.toLowerCase())).map(x=>new Promise(r=>x.file(r,()=>r(null)))));
-      S.tab='regens';render();loadRegenFiles(fs.filter(Boolean),RG_INFO.el);return;}
+      // dropped the game folder: use its Data folder
+      const dd=ents.find(x=>x.isDirectory&&x.name.toLowerCase()==='data');let src=ents;
+      if(dd)src=await new Promise(res=>{const rd=dd.createReader(),all=[];const step=()=>rd.readEntries(b=>{if(!b.length)return res(all);all.push(...b);step();},()=>res(all));step();});
+      const want=Object.values(RG_NEED);const fs=await Promise.all(src.filter(x=>x.isFile&&want.includes(x.name.toLowerCase())).map(x=>new Promise(r=>x.file(r,()=>r(null)))));
+      S.tab='regens';render();if(fs.filter(Boolean).length<4){S.world.rgMsg={ok:false,t:'That folder doesn\'t have the game\'s Data files in it. Drop your Championship Manager 01-02 folder, or the Data folder inside it.'};render();return;}loadRegenFiles(fs.filter(Boolean),RG_INFO.el);return;}
     const it=e.dataTransfer.items&&e.dataTransfer.items[0];const hp=it&&it.getAsFileSystemHandle?it.getAsFileSystemHandle():null;const f=e.dataTransfer.files[0];
     let hd=null;try{hd=hp?await hp:null;}catch(err){hd=null;}const file=hd&&hd.kind==='file'?await hd.getFile():f;if(!file)return;
     const all=[...e.dataTransfer.files];if(all.length&&all.every(x=>/\.dat$/i.test(x.name))){if(!S.world){alert('Load your save first, then add the Data files on the Regens tab.');return;}S.tab='regens';render();loadRegenFiles(all,RG_INFO.el);return;}
@@ -2825,8 +2828,37 @@ async function loadRegenFiles(files,info){
   if(miss.length){const other=[...files].map(f=>f.name).filter(n=>!Object.values(RG_NEED).includes(n.toLowerCase()));
     info&&info.replaceChildren(h('div',{style:'color:var(--bad)'},(have.length?'Got '+have.join(', ')+'. ':'')+'Still needed: '+miss.join(', ')+'. Choose them too (you can pick them one at a time, or drop them on the page).'+(other.length?' Not used: '+other.join(', ')+'.':'')));return;}
   try{info&&info.replaceChildren(h('div',null,'Comparing your save with the starting database…'));await new Promise(r=>setTimeout(r,20));
-    const R=await runRegens(got);for(const k in RG_PENDING)delete RG_PENDING[k];if(R.ok)idb.set('regendb',got).catch(()=>{});S.page=0;render();}
-  catch(e){console.error(e);for(const k in RG_PENDING)delete RG_PENDING[k];info&&info.replaceChildren(h('div',{style:'color:var(--bad)'},'Could not read the Data files. '+(e.message||e)));}}
+    const R=await runRegens(got);for(const k in RG_PENDING)delete RG_PENDING[k];if(R.ok)idb.set('regendb',got).catch(()=>{});
+    const nm=R.ok?S.world.players.filter(p=>p.regen&&p.regenOf&&p.regenOf.name).length:0;
+    S.world.rgMsg=R.ok?{ok:true,t:'Done. '+nm.toLocaleString('en-GB')+' regens matched to the player they replaced. The tool will remember this, so you won\'t need to do it again.'}:{ok:false,t:'That folder is from a different game or database than this save. Choose the Data folder of the game you play this save in.'};S.page=0;render();}
+  catch(e){console.error(e);for(const k in RG_PENDING)delete RG_PENDING[k];if(S.world)S.world.rgMsg={ok:false,t:'Those files could not be read. Choose the Data folder inside your Championship Manager 01-02 folder.'};render();}}
+// from a chosen folder (the game folder or its Data folder): the four files straight inside the game's own Data folder, never a copy
+// such as RestorePoint\Data
+function rgFromFolder(list){const want=Object.values(RG_NEED);const fs=[...list].filter(x=>want.includes(x.name.toLowerCase()));
+  const parts=x=>(x.webkitRelativePath||x.name).split('/');
+  let pick=fs.filter(x=>{const q=parts(x);return q.length===3&&q[1].toLowerCase()==='data';});   // chose the game folder
+  if(pick.length<4)pick=fs.filter(x=>{const q=parts(x);return q.length===2&&q[0].toLowerCase()==='data';});   // chose Data itself
+  if(pick.length<4)pick=fs.filter(x=>parts(x).length<=2);
+  if(pick.length<4){S.world.rgMsg={ok:false,t:'That folder doesn\'t have the game\'s Data files in it. Choose your Championship Manager 01-02 folder, or the Data folder inside it.'};render();return;}
+  loadRegenFiles(pick,RG_INFO.el);}
+const RG_PATH='C:\\Program Files (x86)\\Championship Manager 01-02';
+// the "name the replaced players" box: one button, three steps
+function rgDataPanel(dirIn,fileIn,lead){const W=S.world;const m=W.rgMsg;
+  const copy=h('button',{class:'b',style:'margin-left:6px',onclick:e=>{navigator.clipboard&&navigator.clipboard.writeText(RG_PATH);e.target.textContent='Copied';setTimeout(()=>e.target.textContent='Copy',1500);}},'Copy');
+  const help=h('details',{class:'small',style:'margin-top:10px'},h('summary',null,'Having trouble?'),
+    h('p',null,'Mac (or the game somewhere else): choose the folder you installed the game in, or the Data folder inside it. If your game is in a Wine or CrossOver bottle, it is inside that bottle\'s drive_c folder.'),
+    h('p',null,'Or choose just these four files from the Data folder (hold Ctrl, or Cmd on a Mac, and click each): staff.dat, first_names.dat, second_names.dat, common_names.dat. ',h('button',{class:'b',onclick:()=>fileIn.click()},'Choose the four files…')),
+    h('p',null,'You can also drag the Data folder onto this page.'));
+  return h('div',{class:'panel',style:'border:2px solid var(--acc,#2a6);'},
+    h('h3',{style:'margin-top:0'},'Show who each regen replaced'),
+    lead?h('p',null,lead):null,
+    m?h('p',{style:'font-weight:600;color:'+(m.ok?'var(--good,#1a7f37)':'var(--bad)')},m.t):null,
+    h('ol',{style:'margin:6px 0 10px 18px;line-height:1.7'},
+      h('li',null,'Click ',h('b',null,'Choose game folder'),' below.'),
+      h('li',null,'Go to your Championship Manager 01-02 folder (usually ',h('code',null,RG_PATH),copy,') and click ',h('b',null,'Upload'),' or ',h('b',null,'Select Folder'),'. The game folder or its Data folder both work.'),
+      h('li',null,'Chrome then asks "Upload files to this site?". Click ',h('b',null,'Upload'),'. That\'s normal: nothing leaves your computer, the tool only reads the files in your browser.')),
+    h('button',{class:'b p',style:'font-size:1.1em;padding:8px 18px',onclick:()=>dirIn.click()},'Choose game folder…'),
+    h('span',{class:'small mute',style:'margin-left:10px'},'You only need to do this once. The tool remembers it.'),help);}
 /* Starting databases built into the tool, so regens work from the save alone. A save keeps its starting database's name tables and adds a
    few names at the end, so the name-table sizes say which database a save began from. Each file (regendb/<first>-<second>-<common>.bin.gz,
    next to the tool) holds every starting player in database order: name numbers, birth date, nation, CA, PA and positions. */
@@ -2851,14 +2883,8 @@ function renderRegens(root){
   const W=S.world,R=W.regens;
   const info=h('div',{class:'small',style:'margin-top:8px'});
   const fileIn=h('input',{type:'file',multiple:true,style:'display:none',onchange:e=>{const fs=[...e.target.files];e.target.value='';fs.length&&loadRegenFiles(fs,info);}});RG_INFO.el=info;
-  const dirIn=h('input',{type:'file',webkitdirectory:'',style:'display:none',onchange:e=>{const fs=[...e.target.files].filter(x=>Object.values(RG_NEED).includes(x.name.toLowerCase()));e.target.value='';loadRegenFiles(fs,info);}});dirIn.webkitdirectory=true;
-  const pickBox=h('div',{class:'panel'},h('h3',null,'Regens'),
-    h('p',null,'A regen is a player the game created during your career. To find them, the tool compares your save with the game\'s starting database.'),
-    W.rgAuto==='busy'?h('p',null,h('b',null,'Finding regens in your save…'),' This takes a few seconds the first time.'):
-    h('p',null,W.rgAuto==='nomatch'?'Your save does not match the starting database built into the tool. ':'The starting database your save began from is not built into the tool yet. ','You can still use the regen finder by choosing the files below from your game\'s Data folder.'),
-    R&&!R.ok&&R.source==='files'?h('p',{style:'color:var(--bad)'},'These Data files do not match this save: only '+R.matched.toLocaleString('en-GB')+' of '+R.total.toLocaleString('en-GB')+' people were found. Use the Data folder of the game this save comes from.'):null,
-    h('p',null,h('button',{class:'b p',onclick:()=>dirIn.click()},'Choose Data folder…'),dirIn,' Pick the Data folder inside your game folder (or drop it on this page). Or choose these four files from ',h('code',null,'C:\\Program Files (x86)\\Championship Manager 01-02\\Data'),' (hold Ctrl, or Cmd on a Mac, and click each; or pick them one at a time; or drop them on this page): ',h('b',null,'staff.dat, first_names.dat, second_names.dat, common_names.dat'),'. The tool remembers them for next time.'),
-    h('button',{class:'b',onclick:()=>fileIn.click()},'Choose the four files…'),fileIn,info);
+  const dirIn=h('input',{type:'file',webkitdirectory:'',style:'display:none',onchange:e=>{const fs=[...e.target.files];e.target.value='';rgFromFolder(fs);}});dirIn.webkitdirectory=true;
+  const pickBox=h('div',null,rgDataPanel(dirIn,fileIn,(W.rgAuto==='nomatch'?'Your save does not match the database built into the tool. ':'Your save started from a database the tool doesn\'t have built in. ')+'To find your regens and the players they replaced, the tool needs your game\'s Data folder.'),fileIn,dirIn,info);
   if(!R||!R.ok){if(W.rgAuto==='busy'){root.append(h('div',{class:'panel'},h('h3',null,'Regens'),h('p',null,h('b',null,'Finding regens in your save…'),' This takes a few seconds the first time.')));return;}root.append(pickBox);return;}
   if(!S.rg)S.rg={conf:'',q:'',nation:'',pos:'',ageMin:'',ageMax:'',caMin:'',caMax:'',paMin:'',paMax:'',valMin:'',valMax:'',potMin:''};
   const f=S.rg;const list=W.players.filter(p=>p.regen);const so=R.source==='save';
@@ -2867,9 +2893,11 @@ function renderRegens(root){
   const two=(lbl,a,b)=>h('label',{class:'f'},lbl,h('span',{class:'two'},a,b));
   const gIn=h('input',{type:'file',accept:'.gpf2',style:'display:none',onchange:e=>e.target.files[0]&&loadGpf2(e.target.files[0],info)});
   rgCount=h('h3',{style:'margin:0'},'');
+  if(so)root.append(rgDataPanel(dirIn,fileIn,'Your save started from a database the tool doesn\'t have built in, so it found your regens from the save alone. To see the player each one replaced, the tool needs your game\'s Data folder.'));
+  else if(W.rgMsg&&W.rgMsg.ok)root.append(h('div',{class:'panel',style:'font-weight:600;color:var(--good,#1a7f37)'},W.rgMsg.t));
   root.append(h('div',{class:'panel'},
     h('div',{class:'row',style:'justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap'},
-      h('div',null,rgCount,h('div',{class:'small mute',style:'margin-top:4px;max-width:780px'},R.count.toLocaleString('en-GB')+' regens in this save: when a player retires, the game creates a new young player in his place.'+(so?'':' Regen of = the player he replaced.')+(R.newPlayers?' Not counted: '+R.newPlayers.toLocaleString('en-GB')+' new players the game added without replacing anyone (young free agents made when a new game starts, and a few during the season). They are not regens, so they are left out here and from the Is regen filter.':'')+(so?' Found from your save alone. Who each one replaced is not shown, because that needs the starting database (see the note below).':' The game writes a regen into the replaced player\'s own row of its player list and gives him that player\'s nationality (and PA, when the database set one); his name and attributes are new. If that row was held by an earlier regen, the tool follows the row back through its career history (Via column) to the original player. The history grows each time you load a save of this career, so load one about once a season.'+(R.history?' This career: '+R.history.loads+' save'+(R.history.loads===1?'':'s')+' recorded'+(R.history.seeded?', plus your .gpf2 snapshot':'')+'.':'')+' '+['likely','uncertain','chain'].map(k=>list.filter(p=>(p.regenOf?p.regenOf.conf:'chain')===k).length.toLocaleString('en-GB')+' '+({likely:'matched',uncertain:'matched with a different nationality',chain:'replaced an earlier regen the history has not seen yet'})[k]).join(', ')+'.')+' Click a column heading to sort.')),
+      h('div',null,rgCount,h('div',{class:'small mute',style:'margin-top:4px;max-width:780px'},'Young players the game created in place of players who retired.'+(so?'':' Regen of = the player he replaced.'))),
       h('div',{class:'row'},h('button',{class:'b',onclick:()=>{S.rg=null;S.page=0;render();}},'Reset'),R.source==='files'?h('button',{class:'b',onclick:()=>fileIn.click()},'Change Data files…'):null,fileIn,dirIn,h('button',{class:'b',title:'Optional: the snapshot file your Generated Players Finder made (e.g. Hearts26.sav.gpf2). Adds earlier holders of each row to this career\'s history.',onclick:()=>gIn.click()},'Add .gpf2 snapshot…'),gIn,h('button',{class:'b p',onclick:()=>exportCsvCols(regRows(),RG_COLS,'cm0102_regens.csv')},'Export CSV'))),
     h('div',{class:'ctl',style:'margin-top:8px'},
       h('label',{class:'f'},'Search',h('input',{type:'text',value:f.q,placeholder:so?'Regen or club…':'Regen, replaced player or club…',oninput:e=>{f.q=e.target.value;S.page=0;refreshRegens();}})),
@@ -2878,7 +2906,6 @@ function renderRegens(root){
       h('label',{class:'f'},'Position',selectOf([['gk','Goalkeeper'],['def','Defender'],['mid','Midfielder'],['att','Attacker']],f.pos,v=>{f.pos=v;S.page=0;refreshRegens();})),
       two('Age',num2('ageMin','min'),num2('ageMax','max')),two('CA',num2('caMin','min'),num2('caMax','max')),two('PA',num2('paMin','min'),num2('paMax','max')),
       two('Value (£)',num2('valMin','min',1),num2('valMax','max',1)),h('label',{class:'f'},'Potential Rating (min)',num2('potMin','e.g. 60'))),info),
-    so?h('div',{class:'note',style:'margin-top:8px'},h('b',null,'Want to see who each regen replaced? '),'Your save started from a database the tool doesn\'t have built in, so it found the regens from the save alone. To name the players they replaced, choose your game\'s Data folder once (or drop it on this page). The tool remembers it. ',h('button',{class:'b p',onclick:()=>dirIn.click()},'Choose Data folder…')):null,
     rgBox=h('div',{class:'res'}));
   RG_SO=so;refreshRegens();}
 let RG_SO=false;
