@@ -2771,7 +2771,7 @@ function refreshSquad(){
    injury.dat: one 31-byte record per person (by staff id). +0 date last updated, +10 condition x100 (10000 = 100%), +14 injury (-1 = none).
    Checked on Hearts26 AI against the squad screen: Tubal 85%, Zepek 98%, Flittie Onstad and Winkler injured.
    The game only updates a record when it needs to, so a record dated before today has recovered since: +6% a day is added (estimate).
-   discipline.dat: 14-byte records in lists (staff id, two counts, banned until day, points). Matches Zepek (Sus, 5.4.06) and Tubal (Sus for Hearts v Rangers). */
+   discipline.dat: 14-byte records in lists (staff id, two counts, index of his current ban, points), plus a table of bans (see below). */
 async function amStatus(W){const st=new Map();try{
   const inj=await W.sv.read('injury.dat');const dv=inj&&new DataView(inj.buffer,inj.byteOffset,inj.byteLength);const today=W.gameDate;
   if(dv)for(const p of W.players){const o=p.id*31;if(o+31>inj.length)continue;let c=dv.getInt16(o+10,true)/100;const d=dv.getInt16(o,true),y=dv.getInt16(o+2,true);
@@ -2781,14 +2781,23 @@ async function amStatus(W){const st=new Map();try{
     /* each list is a run of 14-byte records (staff id, two counts, int16 banned-until day, then points). Empty slots have id -1.
        A list whose players all play in one country is a domestic list (Tubal's ban for the league sits in the Scottish one);
        a list mixing countries belongs to a European competition. */
-    const rec=o=>{if(o+14>ds.length)return false;const id=ddv.getInt32(o,true),u=ddv.getInt16(o+6,true);return (id===-1||pm.has(id))&&ds[o+4]<=40&&ds[o+5]<=40&&(u===-1||(u>=0&&u<=400));};
+    const rec=o=>{if(o+14>ds.length||(BT>=0&&o+14>BT-2))return false;const id=ddv.getInt32(o,true),u=ddv.getInt16(o+6,true);return (id===-1||pm.has(id))&&ds[o+4]<=40&&ds[o+5]<=40&&(u===-1||(u>=0&&u<=(BT>=0?BN-1:400)));};
+    /* The ban itself is in the ban table at the end of discipline.dat (int16 count, then 20-byte bans; then int16 count and 8-byte records, then 2 bytes).
+       A list record's int16 at +6 is the index of his ban (-1 = none). Ban: +0 matches banned, +1 matches served, +2 days (-1 = a ban in matches), +4 day, +6 year it began.
+       The game's check (0x7e85b0): a match ban is still running while served + 1 <= banned; a time ban while fewer days than +2 have passed.
+       Checked: Baltacha (Northampton 26, 11.9.02) 3 match ban from 6.9.02, none served. */
+    let BT=-1,BN=0;for(let p=ds.length-4;p>ds.length-400000&&p>0;p--){const n=ddv.getInt16(p,true);if(n<=0)continue;const q=p+2+n*20;if(q+2>ds.length)continue;const m=ddv.getInt16(q,true);
+      if(m>=0&&q+2+m*8<=ds.length&&ds.length-(q+2+m*8)<64){let ok=true;for(let k=0;k<n&&ok;k++){const y=ddv.getInt16(p+2+k*20+6,true);if(y<1990||y>2100)ok=false;}if(ok){BT=p+2;BN=n;break;}}}
+    const banOn=ix=>{if(BT<0||ix>=BN)return false;const e=BT+ix*20;const days=ddv.getInt16(e+2,true);
+      if(days!==-1){const start=ddv.getInt16(e+4,true),yr=ddv.getInt16(e+6,true);return (today.year-yr)*365+(today.day-start)<days;}
+      return ddv.getInt8(e+1)+1<=ddv.getInt8(e);};
     let o=0;while(o+14<=ds.length){if(rec(o)){let e=o,n=0;while(rec(e)){if(ddv.getInt32(e,true)!==-1)n++;e+=14;}
       if(n>=5){const nats=new Map();for(let q=o;q<e;q+=14){const p=pm.get(ddv.getInt32(q,true));const c=p&&W.clubs[p.clubId];if(c)nats.set(c.nation,(nats.get(c.nation)||0)+1);}
         const top=Math.max(0,...nats.values()),tot=[...nats.values()].reduce((x,y)=>x+y,0);
         const pn=new Map();for(let q=o;q<e;q+=14){const p=pm.get(ddv.getInt32(q,true));if(p)pn.set(p.nationId,(pn.get(p.nationId)||0)+1);}const ptop=Math.max(0,...pn.values());
         const intl=tot>0&&top/tot<0.9&&ptop/n>=0.6; /* a national-team list: one nationality, many countries' clubs. Not a club ban. */
         if(intl){o=e;continue;}const eur=tot>0&&top/tot<0.9;
-        for(let q=o;q<e;q+=14){const id=ddv.getInt32(q,true);if(id===-1)continue;const until=ddv.getInt16(q+6,true);/* banned until a date (e.g. Scotland), or matches still to serve at +5 (e.g. England: Baltacha 0/1, Sus on 11.9.02, date long past) */if(until>=W.gameDate.day||ds[q+5]>0){const s=st.get(id)||{};if(eur)s.banEur=true;else s.banDom=true;st.set(id,s);}}
+        for(let q=o;q<e;q+=14){const id=ddv.getInt32(q,true);if(id===-1)continue;const bx=ddv.getInt16(q+6,true);if(bx>=0&&banOn(bx)){const s=st.get(id)||{};if(eur)s.banEur=true;else s.banDom=true;st.set(id,s);}}
         o=e;continue;}}o++;}}
   }catch(e){console.error('status',e);}
   /* awol.dat: int32 count, then one byte per staff id. Bit 1 = away on international duty: the game's match check (0x4849f0) marks such a player
