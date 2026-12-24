@@ -1415,23 +1415,23 @@ function langMult(X,s,C,B){
 // returns the score; a3=1 adds the wage step (needs X.staffWage / X.staffBudget, else skipped)
 function staffScore(X,s,T,job,a3){
   if(a3==null)a3=1;
-  if(!s.np||!T||!T.nation||!s.nat1)return 0;
-  if(X.staffSpecial&&X.staffSpecial(s)&&s.clubId>=0)return 0;     // Dario Gradi, Pat Nevin, Kevin Keegan
+  if(!s.np||!T||!T.nation||!s.nat1)return (X.why&&X.why('r1'),0);
+  if(X.staffSpecial&&X.staffSpecial(s)&&s.clubId>=0)return (X.why&&X.why('r2'),0);     // Dario Gradi, Pat Nevin, Kevin Keegan
   const cl=s.job,bl=s.natJob;
-  if(cl===17||bl===17)return 0;
-  if(job!==5&&s.id>=X.staffCount-16)return 0;
-  if(s.natTeamId>=0&&bl===5)return 0;
+  if(cl===17||bl===17)return (X.why&&X.why('r3'),0);
+  if(job!==5&&s.id>=X.staffCount-16)return (X.why&&X.why('r4'),0);
+  if(s.natTeamId>=0&&bl===5)return (X.why&&X.why('r5'),0);
   const own=s.clubPtr;
   if(job){
-    if(job!==5&&(isMgr(cl)||isMgr(bl))){if(s.np.curRep>4250||s.np.CA>100)return 0;}
-    if(job===10&&cl!==job&&cl!==0)return 0;
-    if(!(job===15||job===12||job===5)&&s.P&&cl===11&&own&&T!==own)return 0;
-    if(job!==10&&cl===10)return 0;
+    if(job!==5&&(isMgr(cl)||isMgr(bl))){if(s.np.curRep>4250||s.np.CA>100)return (X.why&&X.why('r6'),0);}
+    if(job===10&&cl!==job&&cl!==0)return (X.why&&X.why('r7'),0);
+    if(!(job===15||job===12||job===5)&&s.P&&cl===11&&own&&T!==own)return (X.why&&X.why('r8'),0);
+    if(job!==10&&cl===10)return (X.why&&X.why('r9'),0);
   }
   if(job!==5&&(isMgr(cl)||isMgr(bl))&&own){
-    if(T.division&&own.division&&own.division.rep>=T.division.rep)return 0;
-    if(own.rep>T.rep-750)return 0;}
-  if(T.rep<2750&&T.nation){if(own&&own.nation===T.nation)return 0;if(X.isForeign(s,T.nation,1))return 0;}
+    if(T.division&&own.division&&own.division.rep>=T.division.rep)return (X.why&&X.why('r10'),0);
+    if(own.rep>T.rep-750)return (X.why&&X.why('r11'),0);}
+  if(T.rep<2750&&T.nation){if(own&&own.nation===T.nation)return (X.why&&X.why('r12'),0);if(X.isForeign(s,T.nation,1))return (X.why&&X.why('r13'),0);}
   const amb=s.Amb,prof=s.Prof;
   const st={v74:isMgr(job)?0:1,v88:f32(1.4-amb*0.025-prof*0.025),v84:f32(amb*0.02+0.8),v60:f32(amb*0.05+0.5)};
   st.v8c=f32((amb*0.05+0.5)+st.v84+st.v88+st.v74+1);if(st.v8c<=0)st.v8c=0.5;
@@ -1440,7 +1440,7 @@ function staffScore(X,s,T,job,a3){
   if(cur&&!cur.nation)return 3.5;
   const c=cur?X.contractWith(s,cur):null;
   if(T===cur)return null;                        // own staff: another path, not used by the search
-  if(c&&cur.nation&&T.nation&&cur.nation.region===T.nation.region&&(c.flags&0x20))return 0;
+  if(c&&cur.nation&&T.nation&&cur.nation.region===T.nation.region&&(c.flags&0x20))return (X.why&&X.why('r14'),0);
   let base=isMgr(job)?2.25:1.5;
   if(!cur){const S=X.startDate;let j=s.joined;
     if(!S||!before(X.today,S)){if(S&&before(j,S))j=S;let D=dayDiff(j,X.today);if(D>500)D=500;
@@ -1465,7 +1465,7 @@ function staffScore(X,s,T,job,a3){
     }}
   if(!isMgr(job)){if(X.mgrFavours(T.manager,s))base*=2;if(X.mgrDislikes(T.manager,s))base*=0.33;}
   if(cur){if(X.mgrDislikes(cur.manager,s))base*=2;if(X.mgrFavours(cur.manager,s))base*=0.5;}
-  if(s.P&&X.unavailable(s))return 0;
+  if(s.P&&X.unavailable(s))return (X.why&&X.why('r15'),0);
   if(c){const b44=c.b44<<24>>24;base*=1-0.0025*b44;}
   // what he does now
   switch(cj){
@@ -1481,7 +1481,7 @@ function staffScore(X,s,T,job,a3){
   }
   // the job he would do
   switch(job){
-    case 0:return 0;
+    case 0:return (X.why&&X.why('r16'),0);
     case 1:base*=10;break;
     case 2:case 3:case 4:base*=1.17647058823529;break;
     case 5:case 12:base*=2.22222222222222;if(isMgr(cj))base*=1.5;break;
@@ -1510,9 +1510,9 @@ function staffScore(X,s,T,job,a3){
   if(!cur){base*=2.5;n2c=nn(s.nat1);const P=w16(trunc((s.np.worldRep+s.np.curRep+s.np.homeRep)/3));B=w16(trunc(P*1.5-5000));}
   else{
     const D=dayDiff(s.joined,X.today);
-    if(D<(s.Loy+8)*15)return 0;
+    if(D<(s.Loy+8)*15)return (X.why&&X.why('r17'),0);
     let t=trunc(trunc(D*D/20)/Math.max(1,s.Loy+6));
-    if(t<0)return 0;if(t>400)t=400;else if(t===0)return 0;
+    if(t<0)return (X.why&&X.why('r18'),0);if(t>400)t=400;else if(t===0)return (X.why&&X.why('r19'),0);
     v7c=t*0.0025;
     const ca=attr(X,s,cur,st,job,false);n2c=ca.n2;dvc=ca.dv;
     B=w16(trunc(ca.A*1.5-5000));
@@ -1540,7 +1540,7 @@ function staffScore(X,s,T,job,a3){
   base=R*v24;
   if(!a3||base<1.75)return base;
   // wage step (0x84662e)
-  const fin=X.finance(T);if(!fin)return 0;
+  const fin=X.finance(T);if(!fin)return (X.why&&X.why('r20'),0);
   const W=staffWage(X,s,T,job);
   let k=3.5/Math.max(0.1,base);if(k<0.9)k=0.9;
   const W2=k*W;const bud=staffBudget(X,fin,job);
@@ -2218,7 +2218,7 @@ function renderAbout(root){
         ['Physio','How quickly injured players recover. The game only looks at your best physio.','Physiotherapy','1 good one. A second adds nothing.'],
         ['Scouts','I could not find anywhere the game uses their judging.','Probably Judging Ability and Judging Potential','Few. This tool already shows every player\'s real and hidden attributes.']]),
       P(B('Goalkeeping coach: '),'not essential. Coaching Goalkeepers only helps Goalkeeping training, and Intensive goalkeeping training improves keepers even with weak coaches. ',B('Not used'),' for training, growth or injuries: Motivating, Man Management and Discipline. ',B('Where to spend: '),'coaches first, then your assistant, then one good physio.'),
-      P(B('Best suited to'),' is the job he scores highest in. ',B('Job to fill'),' scores, sorts and compares everyone for the job you pick. ',B('Work permit'),' is for Your club: British and Irish clubs need one for staff who are not nationals of their country or EU nationals. The game refuses anyone with no caps for his country and no national-team job; otherwise a world reputation over 160 is enough. ',B('Upgrade'),' is how many points better he is than your weakest person in that job (for physios, your best one, as only the best counts), so a plus means signing him really improves your staff. The line above the table shows who you have to beat. ',B('Interested'),' is the game\'s own check for staff, worked out for Your club. The game checks it for the job you offer, so with a Job to fill picked it shows whether he would take that job: Yes (he always accepts), Maybe (the game rolls a dice when you offer) or No. ',B('Would take'),' lists every job he would accept (? = maybe). Physios only take physio jobs, and well-known managers only take a manager\'s job.'),
+      P(B('Best suited to'),' is the job he scores highest in. ',B('Job to fill'),' scores, sorts and compares everyone for the job you pick. ',B('Work permit'),' is for Your club: British and Irish clubs need one for staff who are not nationals of their country or EU nationals. The game refuses anyone with no caps for his country and no national-team job; otherwise a world reputation over 160 is enough. ',B('Upgrade'),' is how many points better he is than your weakest person in that job (for physios, your best one, as only the best counts), so a plus means signing him really improves your staff. The line above the table shows who you have to beat. ',B('Interested'),' is the game\'s own check for staff, worked out for Your club. The game checks it for the job you offer, so with a Job to fill picked it shows whether he would take that job: Yes (he always accepts), Maybe (the game rolls a dice when you offer) or No. ',B('Would take'),' lists every job he would accept (? = maybe). When he would take none, it says why: Manager only (ex-managers only take a manager\'s job), Just joined his club (staff must stay (loyalty + 8) x 15 days first), Happy at a bigger club, or Not interested (your club does not tempt him enough). Physios only take physio jobs, and well-known managers only take a manager\'s job.'),
       P(B('How sure is this?'),' Which attributes count for each job comes from the game\'s code. How they are shared out (75/15/10 and so on) is my judgement. I could not find where the game reads a scout\'s judging, so the Scout score is the least certain. Motivating, Man Management and Discipline are shown but not scored: I found no training, growth or injury use for them.')),
     sec('Regens tab',
       P(B('What a regen is.'),' A player the game created during your career to replace one who left (usually a retirement). He gets a new name, date of birth and attributes.'),
@@ -2950,15 +2950,20 @@ async function staffInterested(cid,onDone){if(STF.intClub===cid&&STF.int)return 
   const X=S.world.ix,T=X.club(cid),m=new Map(),L=staffList();let i=0;
   await new Promise(res=>{const step=()=>{const t0=performance.now();
     for(;i<L.length&&performance.now()-t0<40;i++){const p=L[i],s=p.s;if(p.clubId===cid){m.set(p.id,null);continue;}
-      if(s.np.worldRep>T.rep+5000){m.set(p.id,{own:false,j:{}});continue;}
       const job=s.clubId>=0?s.job:(s.natTeamId>=0&&s.natJob!==11?s.natJob:s.job);
-      const sc=jb=>{try{const v=SINT.score(X,s,T,jb,1);return v==null?0:v;}catch(e){return 0;}};
-      const r={own:sc(job)>=3.15,j:{}};for(const jb of [8,6,10,9])r.j[jb]=sc(jb);m.set(p.id,r);}
+      let why={},cj=0;X.why=r=>{why[cj]=r;};
+      const sc=jb=>{cj=jb;try{const v=SINT.score(X,s,T,jb,1);return v==null?0:v;}catch(e){return 0;}};
+      // the 5,000 reputation limit belongs to the game's staff search only, not to a contract offer
+      const r={own:s.np.worldRep<=T.rep+5000&&sc(job)>=3.15,j:{}};for(const jb of [8,6,10,9])r.j[jb]=sc(jb);
+      if(Math.max(r.j[8],r.j[6],r.j[10],r.j[9])<1.25){let w=why[8]||why[6];if(w==='r9')w=why[10];const own=s.clubPtr;
+        r.why=['r5','r6','r10','r11'].includes(w)?'Manager only':w==='r17'?'Just joined his club':w?'Not available':own&&own.rep>T.rep?'Happy at a bigger club':'Not interested';}
+      X.why=null;m.set(p.id,r);}
     if(i<L.length)setTimeout(step,0);else res();};step();});
   STF.int=m;STF.intClub=cid;STF.busy=false;if(onDone)onDone();return m;}
 // a contract offer for a job (0x840682) calls the same check with that job and accepts at 3.15 minus a random 0 to 1.9:
 // Yes = 3.15 or more (always accepts), Maybe = 1.25 to 3.15 (a dice roll), No = under 1.25. Physios only take physio jobs, only physios
 // and people without a job take physio jobs, and well-known managers refuse anything but a manager's job.
+const WHY_TIP={'Manager only':'He has been a manager and will only take a manager\'s job (or he is a national team manager).','Just joined his club':'He joined his club too recently to move. The game makes staff stay at least (loyalty + 8) x 15 days.','Happy at a bigger club':'His club is bigger than yours, so no job here tempts him.','Not interested':'Your club does not tempt him enough in any job (club size, league, his ambition and loyalty, the language and so on).','Not available':'The game rules him out for another reason.'};
 const ST_JOBNUM={coach:8,gk:8,asst:6,physio:10,scout:9};
 function staffWill(p,jobKey){const r=STF.int&&STF.int.get(p.id);if(!r)return null;if(!jobKey)return r.own?'yes':'no';const v=r.j[ST_JOBNUM[jobKey]];if(v==null)return null;return v>=3.15?'yes':v>=1.25?'maybe':'no';}
 function staffTakes(p){const r=STF.int&&STF.int.get(p.id);if(!r)return null;const out=[];for(const [jb,l] of [[8,'Coach'],[6,'Assistant'],[10,'Physio'],[9,'Scout']]){const v=r.j[jb];if(v>=3.15)out.push(l);else if(v>=1.25)out.push(l+'?');}return out;}
@@ -3026,7 +3031,7 @@ async function renderStaff(root){const W=S.world;
       h('td',{class:'c'},u==null?h('span',{class:'mute'},p.clubId===cid&&cid!=null?'yours':'N/A'):h('b',{style:'color:var('+(u>0?'--good':'--bad')+')'},(u>0?'+':'')+u)),
       (()=>{const w=staffPermit(p,cid);return h('td',{class:'c'},w==null?'':w==='none'?h('span',{class:'mute'},'Not needed'):w==='yes'?h('span',{class:'tag good'},'Yes'):h('span',{class:'tag bad'},'No'));})(),
       h('td',{class:'c'},iv==='yes'?h('span',{class:'tag good'},'Yes'):iv==='maybe'?h('span',{class:'tag'},'Maybe'):iv==='no'?h('span',{class:'mute'},'No'):h('span',{class:'mute'},'–')),
-      h('td',null,(()=>{const t=staffTakes(p);if(!t)return '';if(!t.length)return h('span',{class:'mute'},'none');return t.join(', ');})()),
+      h('td',null,(()=>{const t=staffTakes(p);if(!t)return '';if(!t.length){const r=STF.int.get(p.id);return h('span',{class:'mute',title:WHY_TIP[r&&r.why]||''},r&&r.why||'none');}return t.join(', ');})()),
       ST_ATTR.map(([k])=>h('td',{class:'c'},p.a[k])),h('td',{class:'c'},wageStr(p.wage)),h('td',{class:'c'},p.endY||''));});
   const pager=h('div',{class:'row',style:'align-items:center;gap:10px;margin:6px 0'},
     h('button',{class:'b',disabled:STF.page<=0,onclick:()=>{STF.page--;render();}},'‹ Prev'),
