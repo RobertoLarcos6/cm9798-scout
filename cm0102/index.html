@@ -2788,7 +2788,7 @@ async function amStatus(W){const st=new Map();try{
         const pn=new Map();for(let q=o;q<e;q+=14){const p=pm.get(ddv.getInt32(q,true));if(p)pn.set(p.nationId,(pn.get(p.nationId)||0)+1);}const ptop=Math.max(0,...pn.values());
         const intl=tot>0&&top/tot<0.9&&ptop/n>=0.6; /* a national-team list: one nationality, many countries' clubs. Not a club ban. */
         if(intl){o=e;continue;}const eur=tot>0&&top/tot<0.9;
-        for(let q=o;q<e;q+=14){const id=ddv.getInt32(q,true);if(id===-1)continue;const until=ddv.getInt16(q+6,true);if(until>=W.gameDate.day){const s=st.get(id)||{};if(eur)s.banEur=true;else s.banDom=true;st.set(id,s);}}
+        for(let q=o;q<e;q+=14){const id=ddv.getInt32(q,true);if(id===-1)continue;const until=ddv.getInt16(q+6,true);/* banned until a date (e.g. Scotland), or matches still to serve at +5 (e.g. England: Baltacha 0/1, Sus on 11.9.02, date long past) */if(until>=W.gameDate.day||ds[q+5]>0){const s=st.get(id)||{};if(eur)s.banEur=true;else s.banDom=true;st.set(id,s);}}
         o=e;continue;}}o++;}}
   }catch(e){console.error('status',e);}
   /* awol.dat: int32 count, then one byte per staff id. Bit 1 = away on international duty: the game's match check (0x4849f0) marks such a player
