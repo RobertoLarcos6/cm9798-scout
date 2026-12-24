@@ -2644,7 +2644,7 @@ const amFitKey=(r,c)=>{const w=c===0||c===4;return r<=1?(w?'DW':'DC'):r===2?(w?'
 const amOutShort=u=>u==='Injured'?'Inj':u==='Suspended'?'Sus':u==='International duty'?'Int':u==='Cup-tied'?'Cup':u==='Not in European squad'?'Not in European squad':'out';
 function amRoleTags(p,roles){if(!roles)return null;const out=[];
   if(roles.cap[0]&&roles.cap[0].p===p)out.push(h('span',{class:'tag cap',style:'margin-left:6px',title:'The captain the game itself would pick'},'Captain'));
-  for(const [k,l] of SP_KIND)if(roles[k][0]&&roles[k][0].p===p)out.push(h('span',{class:'tag set',style:'margin-left:4px',title:'Best '+l.toLowerCase()+' taker in the 11 ('+ATTR_NAME[k]+' '+screenVal(p,k)+')'},l));
+  for(const [k,l] of SP_KIND)if(roles[k][0]&&roles[k][0].p===p)out.push(h('span',{class:'tag set',style:'margin-left:4px',title:'Best '+l.toLowerCase()+' taker in the squad ('+ATTR_NAME[k]+' '+screenVal(p,k)+')'},l));
   return out.length?out:null;}
 function amPickBar(a,res){
   const compSel=h('select',{title:'Which match you are picking for. A cup leaves out players who are cup-tied (they played in it this season for another club). European competition also leaves out players not registered in your European squad (as the game\'s European squad filter shows).',onchange:e=>{a.comp=e.target.value;amSave();refreshSquad();}},
@@ -2669,7 +2669,8 @@ function refreshSquad(){
   const F=res.opt&&res.opt.isF;const fgn=p=>F&&F(p)?h('span',{class:'tag fgn',style:'margin-left:6px',title:'Counts towards your limit'},a.ftype==='foreign'?'Foreign':'Non-EU'):null;
   const L=amLeague();const gkB=L&&L.ref&&L.ref.lines.Goalkeeper;
   const xiP=res.error?[]:[res.gk].concat(res.slots.map(s=>s.player)).filter(Boolean);
-  const roles=res.error?null:{cap:amCaptain(xiP)};if(roles)for(const [k] of SP_KIND)roles[k]=amSp(xiP,k);
+  // the game lets you name a 1st and 2nd choice for each job (the 2nd takes over when the 1st is off the pitch), so rank the whole squad
+  const roles={cap:amCaptain(squad)};for(const [k] of SP_KIND)roles[k]=amSp(squad,k);
   const pool=a.mode==='avail'?squad.filter(amAvail):squad;const restF=res.error?[]:pool.filter(p=>!inXI.has(p)&&!isGKp(p));
   const cAdj=p=>{if(a.mode!=='avail')return 0;const c=amCond(p);return c==null?0:condPen()*Math.max(0,95-c)+(c<90?500:0);};
   const condTd=p=>{const z=S.world.status&&S.world.status.get(p.id);if(z&&z.inj)return h('td',{class:'c'},'Inj');const c=amCond(p);return h('td',{class:'c'+(c!=null&&c<90?' fr':c!=null&&c<95?' fo':'')},c==null?'':c+'%');};
@@ -2701,10 +2702,10 @@ function refreshSquad(){
     h('div',{style:'margin-top:10px;display:flex;gap:8px;align-items:center'},h('button',{class:'b',title:'Remove every square from the pitch',onclick:()=>{a.squares=[];a.arrows=[];a.preset='';amSave();render();}},'Clear grid'),h('span',{class:'small mute'},a.squares.length+' of 10 outfield squares picked')));
   /* captain and set pieces (97/98 layout; game rules) */
   let rolesP=null,topP=null;
-  if(roles){const col=(t,arr,fn)=>h('div',{class:'cc'},h('b',null,t),arr.slice(0,3).map((x,i)=>h('div',{class:'cl'+(i?'':' f1')},h('span',{class:'link',onclick:()=>openPlayer(x.p)},(i+1)+'. '+x.p.name),h('span',null,fn(x)))));
+  if(roles){const col=(t,arr,fn)=>h('div',{class:'cc'},h('b',null,t),arr.slice(0,3).map((x,i)=>{const u=amUnavail(x.p);return h('div',{class:'cl'+(i?'':' f1')},h('span',null,h('span',{class:'link',onclick:()=>openPlayer(x.p)},(i+1)+'. '+x.p.name),u?h('span',{class:'tag',style:'margin-left:6px;background:#f6d5d0;color:#8a1f11',title:'He is listed, but '+u.toLowerCase()+' for this match'},u):(inXI.has(x.p)?null:h('span',{class:'small mute',style:'margin-left:6px',title:'Not in your 11 today'},'bench'))),h('span',null,fn(x)));}));
     rolesP=h('div',{class:'panel'},h('h3',null,'Captain and set pieces'),
       h('div',{class:'caps'},col('Captain',roles.cap,x=>'Influence '+x.lead),...SP_KIND.map(([k,l])=>col(l,roles[k],x=>ATTR_NAME[k]+' '+screenVal(x.p,k)))),
-      h('div',{class:'small mute',style:'margin-top:6px'},'From your starting 11. Captain: the player the game itself picks if you leave the captain empty, copied from the game\'s code. It mostly follows Influence, boosted by years at the club and reputation, and docked for youth, low loyalty or professionalism and a low squad status. Set pieces: the game\'s match routines use Corners for corners, Set Pieces for free kicks and Penalties for penalties, so takers are ranked on those (numbers are as the game shows them, 1-20). The game has no throw-in taker to choose.'));
+      h('div',{class:'small mute',style:'margin-top:6px'},'The best three in your whole squad for each job, in order. In the game you can set a 1st and 2nd choice, and the 2nd takes over when the 1st is not on the pitch. "bench" = not in your 11 today. Captain: the player the game itself picks if you leave the captain empty, copied from the game\'s code. It mostly follows Influence, boosted by years at the club and reputation, and docked for youth, low loyalty or professionalism and a low squad status. Set pieces: the game\'s match routines use Corners for corners, Set Pieces for free kicks and Penalties for penalties, so takers are ranked on those (numbers are as the game shows them, 1-20). The game has no throw-in taker to choose.'));
     const top=squad.filter(p=>!isGKp(p)).map(p=>({p,v:p.sp?p.sp.Pen:0})).sort((x,y)=>y.v-x.v).slice(0,10);
     topP=h('div',{class:'panel'},h('h3',null,'Top 10 penalty and free-kick takers in the squad'),
       h('div',{class:'small mute',style:'margin-bottom:6px'},'Whole squad, ranked on the engine\'s penalty routine. The columns show what the game shows (1-20).'),
